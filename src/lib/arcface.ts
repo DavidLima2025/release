@@ -152,3 +152,8 @@ export function arcVerdict(sim: number, hard = false): { label: string; tone: "d
   if (sim >= (hard ? 0.15 : 0.2)) return { label: "Inconclusivo — tende a pessoas diferentes", tone: "muted" };
   return { label: "Provavelmente pessoas diferentes", tone: "late" };
 }
+
+/** O modelo já está guardado neste navegador? (para não baixar 170 MB sem o usuário pedir) */
+export async function arcCached(): Promise<boolean> {
+  try { const c = await openCache(); return !!(c && (await c.match(ARC_MODEL_URL))); } catch { return false; }
+}

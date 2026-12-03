@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Copy, FileText, Inbox, Link2, Loader2, MessageCircle, Power, Trash2, UserPlus, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, FileText, Inbox, Link2, Loader2, MessageCircle, Power, ScanFace, Trash2, UserPlus, Users, XCircle } from "lucide-react";
 import { Modal } from "./ui/modal";
 import { Button } from "./ui/button";
 import { Field, Input, Select, Textarea } from "./ui/input";
 import { Badge } from "./ui/badge";
 import type { AppData } from "../hooks/useAppData";
-import { IntakeApi, IntakeLink, IntakeSubmission, intakeUrl } from "../hooks/useIntake";
+import { IntakeApi, IntakeLink, IntakeSubmission, intakeUrl, photoTypeLabel } from "../hooks/useIntake";
+import type { SearchHit } from "../lib/faceIndex";
 import { formatBR, formatDateTimeBR } from "../lib/dates";
 import { normName, scoreAuthors } from "../lib/photoMatch";
 
@@ -181,9 +182,17 @@ function SubmissionReview({ sub, data, intake, onApproved }: { sub: IntakeSubmis
       {sub.files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {sub.files.map((f) => f.kind === "photo"
-            ? <a key={f.path} href={intake.urls[f.path]} target="_blank" rel="noreferrer" className="block h-32 w-24 overflow-hidden rounded-sm border border-pm-line bg-pm-sand">{intake.urls[f.path] && <img src={intake.urls[f.path]} alt="" className="h-full w-full object-cover" />}</a>
+            ? <a key={f.path} href={intake.urls[f.path]} target="_blank" rel="noreferrer" className="block w-24">
+                <span className="block h-32 w-24 overflow-hidden rounded-sm border border-pm-line bg-pm-sand">{intake.urls[f.path] && <img src={intake.urls[f.path]} alt="" className="h-full w-full object-cover" />}</span>
+                {f.category && <span className="mt-0.5 block text-[10px] font-bold uppercase leading-tight text-pm-muted">{photoTypeLabel(f.category)}</span>}
+                {f.warnings && f.warnings.length > 0 && <span className="block text-[10px] leading-tight text-[#8a6200]">{f.warnings.join(" · ")}</span>}
+              </a>
             : <a key={f.path} href={intake.urls[f.path]} target="_blank" rel="noreferrer" className="flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-sm border border-pm-line bg-pm-cream p-2 text-center text-[10px] font-bold"><FileText className="h-6 w-6 text-pm-gold-dark" />{f.name}</a>)}
         </div>
+      )}
+
+      {pending && sub.files.some((f) => f.kind === "photo") && (
+        <FaceMatchHint sub={sub} data={data} url={(p) => intake.urls[p]} onPick={(id) => { setMode("merge"); setAuthorId(id); }} />
       )}
 
       {pending ? (
@@ -231,6 +240,67 @@ function SubmissionReview({ sub, data, intake, onApproved }: { sub: IntakeSubmis
           {sub.authorId && data.authors.some((a) => a.id === sub.authorId) && <Button size="sm" onClick={() => onApproved(sub.authorId)}>Abrir card</Button>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Procura o rosto enviado na base (buffalo_l). Roda sozinho se o modelo já está no navegador; senão, por botão. */
+function FaceMatchHint({ sub, data, url, onPick }: { sub: IntakeSubmission; data: AppData; url: (path: string) => string | undefined; onPick: (authorId: string) => void }) {
+  const photo = sub.files.find((f) => f.kind === "photo" && f.category === "rosto") || sub.files.find((f) => f.kind === "photo");
+  const [state, setState] = useState<"" | "lendo" | "pronto" | "sem-rosto" | "erro">("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [msg, setMsg] = useState("");
+  const src = photo ? url(photo.path) : undefined;
+
+  async function run() {
+    if (!src) return;
+    setState("lendo"); setMsg("");
+    try {
+      const [{ detectAnyOrientation }, arc, idx] = await Promise.all([import("../lib/face"), import("../lib/arcface"), import("../lib/faceIndex")]);
+      const blob = await fetch(src).then((r) => r.blob());
+      const local = URL.createObjectURL(blob);
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = local; });
+      const r = await detectAnyOrientation(img);
+      const face = [...r.faces].sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height)[0];
+      if (!face) { setState("sem-rosto"); URL.revokeObjectURL(local); return; }
+      const h = await idx.searchFaces(await arc.arcEmbedding(r.img, face), 5);
+      URL.revokeObjectURL(local);
+      setHits(h.filter((x) => x.similarity >= 0.28)); setState("pronto");
+      const top = h[0]; const au = top && data.authors.find((a) => a.id === top.authorId);
+      data.addAudit("Busca facial na base", `Conferência de cadastro externo (${sub.payload.name || "sem nome"}) [buffalo_l]: ${top ? `mais parecido ${au?.name || "alvo"} (índice ${arc.arcIndex(top.similarity)}%)` : "sem resultado"}.`);
+    } catch (e) { console.error(e); setState("erro"); setMsg(String((e as Error)?.message || e)); }
+  }
+
+  useEffect(() => {
+    let dead = false;
+    if (!src) return;
+    import("../lib/arcface").then((m) => m.arcCached()).then((ok) => { if (ok && !dead) run(); });
+    return () => { dead = true; };
+  }, [sub.id, src]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!photo) return null;
+  const pct = (s: number) => Math.round(100 / (1 + Math.exp(-(s - 0.33) / 0.04)));
+  return (
+    <div className="rounded-sm border border-pm-line bg-pm-cream/60 p-3 text-sm">
+      <p className="flex items-center gap-2 font-semibold"><ScanFace className="h-4 w-4 text-pm-gold-dark" />Rosto na base de alvos</p>
+      {state === "" && <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-pm-muted">Procura se essa pessoa já está cadastrada (na primeira vez baixa o modelo buffalo_l, cerca de 170 MB).</span><Button size="sm" onClick={run} disabled={!src}>Procurar este rosto</Button></div>}
+      {state === "lendo" && <p className="mt-2 flex items-center gap-2 text-xs text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Procurando na base…</p>}
+      {state === "sem-rosto" && <p className="mt-2 text-xs text-pm-muted">Não achei rosto legível na foto enviada.</p>}
+      {state === "erro" && <p className="mt-2 text-xs font-semibold text-status-late">Não foi possível procurar agora. {msg}</p>}
+      {state === "pronto" && (hits.length === 0
+        ? <p className="mt-2 text-xs text-pm-muted">Nenhum alvo parecido na base (das fotos já lidas na busca facial).</p>
+        : <div className="mt-2 grid gap-1.5">
+            {hits.map((h) => {
+              const au = data.authors.find((a) => a.id === h.authorId); if (!au) return null;
+              return (
+                <div key={h.authorId} className="flex flex-wrap items-center gap-2 rounded-sm border border-[#d7b65a] bg-white px-2 py-1.5">
+                  <span className="min-w-0 flex-1"><b className="text-[#8a6200]">Possível alvo já cadastrado:</b> <b className="uppercase">{au.name}</b>{au.alias ? ` ("${au.alias}")` : ""} — índice {pct(h.similarity)}%</span>
+                  <Button size="sm" onClick={() => onPick(au.id)}>Juntar a este</Button>
+                </div>
+              );
+            })}
+            <p className="text-[11px] text-pm-muted">Semelhança facial é pista, não identificação: confira antes de juntar.</p>
+          </div>)}
     </div>
   );
 }

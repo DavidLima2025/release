@@ -158,3 +158,32 @@ export async function detectAnyOrientation(img: HTMLImageElement, start = 0): Pr
   }
   return { img, faces: [], rotation: 0 };
 }
+
+// ---------- Conferência rápida (link externo, celular) ----------
+// Só o detector "tiny" (cerca de 190 KB): diz se há rosto e se a foto serve, sem ler a impressão.
+let quick: Promise<any> | null = null;
+function loadQuickFace() {
+  if (!quick) quick = (async () => {
+    const faceapi: any = await import("@vladmandic/face-api");
+    await faceapi.nets.tinyFaceDetector.loadFromUri("/models/face");
+    return faceapi;
+  })().catch((e) => { quick = null; throw e; });
+  return quick;
+}
+
+export type QuickCheck = { faces: number; ok: boolean; warnings: string[] };
+/** Há rosto? Está grande, claro e sozinho na foto? */
+export async function quickFaceCheck(img: HTMLImageElement): Promise<QuickCheck> {
+  const faceapi = await loadQuickFace();
+  const W = img.naturalWidth || img.width; const H = img.naturalHeight || img.height;
+  const found: any[] = await faceapi.detectAllFaces(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 }));
+  const boxes = found.map((r) => r.box || r.detection?.box).filter(Boolean).sort((a: any, b: any) => b.width * b.height - a.width * a.height);
+  if (!boxes.length) return { faces: 0, ok: false, warnings: ["Rosto não encontrado"] };
+  const b = boxes[0]; const warnings: string[] = [];
+  if (b.height / Math.min(W, H) < 0.12 || b.height < 70) warnings.push("Rosto pequeno — chegue mais perto");
+  const light = brightness(img, { x: Math.max(0, b.x), y: Math.max(0, b.y), width: Math.min(b.width, W - b.x), height: Math.min(b.height, H - b.y) });
+  if (light.mean < 60) warnings.push("Foto escura");
+  else if (light.blown > 0.35) warnings.push("Luz estourada no rosto");
+  if (boxes.length > 1) warnings.push(`${boxes.length} rostos na foto`);
+  return { faces: boxes.length, ok: warnings.length === 0, warnings };
+}

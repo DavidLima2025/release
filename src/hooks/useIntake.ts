@@ -9,7 +9,10 @@ export type IntakeLink = {
   id: string; token: string; label: string; folderId: string; expiresAt: string; active: boolean;
   uses: number; maxUses: number; createdAt: string;
 };
-export type IntakeFile = { path: string; name: string; size: number; type: string; kind: "photo" | "doc" };
+export type IntakeFile = { path: string; name: string; size: number; type: string; kind: "photo" | "doc"; category?: string; warnings?: string[] };
+/** Tipos de foto escolhidos por quem envia pelo link. */
+export const INTAKE_PHOTO_TYPES: [string, string][] = [["rosto", "Rosto de frente"], ["perfil", "Rosto de lado"], ["tatuagem", "Tatuagem / sinal"], ["corpo", "Corpo inteiro"], ["outra", "Outra"]];
+export const photoTypeLabel = (c?: string) => INTAKE_PHOTO_TYPES.find(([k]) => k === c)?.[1] || "";
 export type IntakePayload = {
   name: string; alias?: string; birthDate?: string; motherName?: string; fatherName?: string; document?: string;
   address?: string; neighborhood?: string; city?: string; crimes?: string; reds?: string; notes?: string;
@@ -116,12 +119,19 @@ export function useIntake(data: AppData, notify: Notify, enabled = true) {
       author = await data.addAuthor({ ...target.form, notes: [target.form.notes, `${origin}.`].filter(Boolean).join("\n") }, { silent: true });
     }
     if (!author) return false;
-    for (const f of sub.files) {
+    // Rosto de frente primeiro; vira capa se o alvo ainda não tem capa.
+    const files = [...sub.files].sort((x, y) => Number(y.category === "rosto") - Number(x.category === "rosto"));
+    const hasCover = target.mode === "merge" && data.authorPhotos.some((p) => p.authorId === author!.id);
+    let cover = !hasCover;
+    for (const f of files) {
       const table = f.kind === "photo" ? "author_photos" : "author_reports";
-      await supabase.from(table).insert({
+      const kindLabel = f.kind === "photo" ? photoTypeLabel(f.category) : "";
+      const row: Record<string, unknown> = {
         author_id: author.id, file_name: f.name, file_path: f.path, file_size: f.size || 0, mime_type: f.type || null,
-        uploaded_by: data.currentUser?.id || null, description: `Enviado por ${sub.submitter.name}`,
-      });
+        uploaded_by: data.currentUser?.id || null, description: `Enviado por ${sub.submitter.name}${kindLabel ? ` — ${kindLabel.toLowerCase()}` : ""}`,
+      };
+      if (f.kind === "photo" && cover && f.category === "rosto") { row.is_cover = true; cover = false; }
+      await supabase.from(table).insert(row);
     }
     const { error } = await supabase.from("intake_submissions").update({
       status: "Aprovado", author_id: author.id, reviewed_by: data.currentUser?.id || null, reviewed_at: new Date().toISOString(),
