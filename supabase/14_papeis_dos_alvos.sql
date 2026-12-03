@@ -1,4 +1,4 @@
--- SI 6ª CIA — 14: catálogo de papéis (funções) dos alvos, com opção de criar e excluir. Idempotente.
+-- SI — 14: catálogo de papéis (funções) dos alvos, com opção de criar e excluir. Idempotente.
 -- target_roles.name       : nome do papel (único, sem diferenciar maiúsculas)
 -- target_roles.color      : cor do papel no organograma, PDF e legendas (#RRGGBB)
 -- target_roles.level      : grau/linha em que o papel aparece no quadro (0 = topo ... 6)

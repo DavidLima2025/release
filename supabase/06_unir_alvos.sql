@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — 06: unir cadastros repetidos de alvos (numa transação só).
+-- SI — 06: unir cadastros repetidos de alvos (numa transação só).
 -- O cadastro principal recebe os dados escolhidos, as fotos, relatórios,
 -- vínculos em investigações (sem duplicar) e as fontes; os demais são apagados.
 -- Idempotente.

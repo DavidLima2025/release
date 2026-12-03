@@ -20,7 +20,7 @@ async function copy(text: string) {
 }
 
 const inviteText = (link: IntakeLink) =>
-  `*SI 6ª CIA — Cadastro de alvo*\nUse este link para cadastrar alvos (dados, fotos e o PDF do REDS). O envio passa por conferência antes de entrar na base.\n${intakeUrl(link.token)}${link.expiresAt ? `\nVálido até ${formatBR(link.expiresAt.slice(0, 10))}.` : ""}\n_Uso restrito — não repasse._`;
+  `*Cadastro de alvo*\nUse este link para cadastrar alvos (dados, fotos e o PDF do REDS). O envio passa por conferência antes de entrar na base.\n${intakeUrl(link.token)}${link.expiresAt ? `\nVálido até ${formatBR(link.expiresAt.slice(0, 10))}.` : ""}\n_Uso restrito — não repasse._`;
 
 /** Criar e gerenciar links de cadastro externo (para mandar no WhatsApp). */
 export function IntakeLinksModal({ open, onClose, data, intake }: { open: boolean; onClose: () => void; data: AppData; intake: IntakeApi }) {
@@ -49,7 +49,7 @@ export function IntakeLinksModal({ open, onClose, data, intake }: { open: boolea
         <div className="space-y-5">
           <p className="text-sm text-pm-muted">Gere um link e mande no WhatsApp para outro policial. Ele abre no celular, cadastra o alvo (dados, fotos e o PDF do REDS) e o envio cai em <b>Recebidos</b> para você aprovar — nada entra na base sem a sua conferência. Quem tem o link não vê nada da sua base.</p>
           <div className="grid gap-3 rounded-sm border border-pm-line bg-white p-4 sm:grid-cols-[1fr_140px_180px_auto] sm:items-end">
-            <Field label="Para quem (nome do link)"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex.: Sgt Fulano — GEPAR 16º BPM" /></Field>
+            <Field label="Para quem (nome do link)"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex.: Sgt Fulano — GEPAR" /></Field>
             <Field label="Validade">
               <Select value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {[1, 7, 15, 30, 90, 180].map((d) => <option key={d} value={d}>{d} dia(s)</option>)}

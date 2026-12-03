@@ -31,7 +31,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
           <PmmgShield className="relative z-10 -mb-24 h-80 w-auto" />
         </div>
         <div className="flex flex-1 flex-col items-center justify-end bg-pm-gold px-10 pb-14 text-center">
-          <h1 className="font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI 6ª CIA</h1>
+          <h1 className="font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI</h1>
           <p className="mt-3 text-sm font-bold uppercase tracking-[0.3em] text-pm-black/80">Observar · Analisar · Antecipar</p>
         </div>
       </section>
@@ -40,7 +40,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
         <div className="w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
             <PmmgShield className="h-28 w-auto" />
-            <h1 className="mt-4 font-display text-4xl font-black uppercase">SI 6ª CIA</h1>
+            <h1 className="mt-4 font-display text-4xl font-black uppercase">SI</h1>
           </div>
           <p className="pm-eyebrow">Polícia Militar de Minas Gerais</p>
           <h2 className="pm-title mt-1">Acesso restrito</h2>
@@ -52,7 +52,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
             {error && <p className="rounded-sm border-l-4 border-status-late bg-red-50 px-3 py-2 text-sm font-semibold text-status-late">{error}</p>}
             <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Lock />}Entrar</Button>
           </form>
-          <div className="mt-10 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]"><span className="shrink-0 whitespace-nowrap">6ª CIA · 1º BPM</span><div className="pm-rule" /></div>
+          <div className="mt-10 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]"><span className="shrink-0 whitespace-nowrap">PMMG</span><div className="pm-rule" /></div>
         </div>
       </section>
     </main>

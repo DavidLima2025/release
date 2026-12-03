@@ -1,6 +1,6 @@
-# SI 6ª CIA — Controle de demandas
+# SI — Controle de demandas
 
-Sistema da Seção de Inteligência da 6ª CIA PM (1º BPM) para controlar demandas no calendário,
+Sistema da Seção de Inteligência para controlar demandas no calendário,
 workflow, banco de alvos e indicadores. React + Vite + Tailwind + Supabase, com o tema da
 "Apresentação Padrão PMMG" (preto, dourado `#9B8A5C`, creme `#F3F0E7`, fonte Rawline/Raleway).
 
@@ -37,10 +37,9 @@ workflow, banco de alvos e indicadores. React + Vite + Tailwind + Supabase, com 
    proteção de todas as tabelas pela sessão do usuário) e `supabase/03_alvos_privados.sql`
    (fotos e relatórios dos alvos em espaço privado).
 3. Entre com o administrador inicial e defina a senha pessoal (é obrigatório no 1º acesso):
-   - **Login:** `ADM6CIA`
-   - **Senha provisória:** `Pmmg@6cia2026`
+   o login e a senha provisória estão no final de `supabase/00_autenticacao_admin.sql`.
 
-Se o `ADM6CIA` já existia com uma senha, ela continua valendo (agora criptografada); senhas
+Se o administrador já existia com uma senha, ela continua valendo (agora criptografada); senhas
 com menos de 8 caracteres precisam ser trocadas no próximo acesso. Esqueceu a senha do admin? No
 final do script há uma linha comentada que a redefine para a provisória.
 

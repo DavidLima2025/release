@@ -1,4 +1,4 @@
--- SI 6ª CIA — 15: busca facial na base de alvos (buffalo_l / ArcFace). Idempotente.
+-- SI — 15: busca facial na base de alvos (buffalo_l / ArcFace). Idempotente.
 -- face_index guarda a "impressão" (512 números) do rosto principal de cada foto dos alvos.
 -- A impressão é calculada no navegador (o modelo roda no aparelho); aqui só fica o vetor.
 -- Impressão facial é dado biométrico (LGPD, dado sensível): mesmas regras de acesso dos alvos.

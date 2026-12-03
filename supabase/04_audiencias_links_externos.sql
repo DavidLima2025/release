@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — 04: correções do armazenamento de fotos + link externo de
+-- SI — 04: correções do armazenamento de fotos + link externo de
 -- cadastro de alvos (outro policial cadastra; você aprova).
 -- Audiências NÃO precisam de script (usam as demandas).
 -- Idempotente: pode rodar mais de uma vez.

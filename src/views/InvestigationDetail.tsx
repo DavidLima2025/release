@@ -201,7 +201,7 @@ function DossierTab({ data, api, inv, canDelete, onDeleted }: { data: AppData; a
           <Field label="Origem da demanda" className="md:col-span-2"><Textarea rows={3} value={form.origin} onChange={(e) => set("origin", e.target.value)} /></Field>
           <Field label="Síntese dos fatos / contexto" hint="Separe parágrafos com uma linha em branco." className="md:col-span-4"><Textarea rows={7} value={form.summary} onChange={(e) => set("summary", e.target.value)} /></Field>
           <Field label="Metodologia / ações realizadas (opcional)" className="md:col-span-2"><Textarea rows={4} value={form.methodology} onChange={(e) => set("methodology", e.target.value)} /></Field>
-          <Field label="Destinatário da difusão" className="md:col-span-2"><Textarea rows={4} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Ex.: Comando do 1º BPM" /></Field>
+          <Field label="Destinatário da difusão" className="md:col-span-2"><Textarea rows={4} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Ex.: Comando do batalhão" /></Field>
           <div className="md:col-span-4">
             <span className="pm-label">Equipe</span>
             <div className="flex flex-wrap gap-2">

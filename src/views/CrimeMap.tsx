@@ -403,7 +403,7 @@ export default function CrimeMap({ data, api, items, investigations, height = "7
   }
   const names = (e: Event) => e.authorIds.map((id) => authorById.get(id)?.name).filter(Boolean).join("; ");
   const exportKml = () => download("mapa-criminal.kml", `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Mapa criminal — SI 6ª CIA (RESERVADO)</name>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Mapa criminal (RESERVADO)</name>
 ${events.map((e) => `<Placemark><name>${esc(e.crime)} ${e.date ? formatBR(e.date) : ""}</name><description>${esc([e.reference && `REDS ${e.reference}`, e.time && `Hora ${e.time}`, e.place, names(e) && `Autores: ${names(e)}`].filter(Boolean).join("\n"))}</description><Point><coordinates>${e.lng},${e.lat},0</coordinates></Point></Placemark>`).join("\n")}
 ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><name>Residência — ${esc(g.author!.name)}</name><Point><coordinates>${g.author!.homeLng},${g.author!.homeLat},0</coordinates></Point></Placemark>`).join("\n")}
 </Document></kml>`, "application/vnd.google-earth.kml+xml");

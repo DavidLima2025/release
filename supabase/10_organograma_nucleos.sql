@@ -1,4 +1,4 @@
--- SI 6ª CIA — 10: organograma por núcleos, área de atuação e indícios da função. Idempotente.
+-- SI — 10: organograma por núcleos, área de atuação e indícios da função. Idempotente.
 -- investigation_targets.cluster  : núcleo do alvo no organograma (vazio = núcleo automático pela função)
 -- investigation_targets.area     : área/local de atuação
 -- investigation_targets.evidence : indícios da função/atuação [{id, source, note, date}]

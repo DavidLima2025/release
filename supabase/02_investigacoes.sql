@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — Investigações / Dossiês + proteção das tabelas por sessão
+-- SI — Investigações / Dossiês + proteção das tabelas por sessão
 -- Rode depois do 00_autenticacao_admin.sql e do 01_complementos.sql.
 -- Idempotente: pode rodar mais de uma vez.
 --

@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — 07: dados do fato nos BOs anexados ao card do alvo,
+-- SI — 07: dados do fato nos BOs anexados ao card do alvo,
 -- para aparecerem no mapa criminal e na linha do tempo. Idempotente.
 -- =====================================================================
 

@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — Fotos e relatórios do banco de alvos em espaço privado
+-- SI — Fotos e relatórios do banco de alvos em espaço privado
 -- (o site passa a abrir esses arquivos por link temporário de 12 horas).
 -- Idempotente: pode rodar mais de uma vez.
 -- =====================================================================

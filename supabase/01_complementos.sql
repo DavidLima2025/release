@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — Complementos que o site usa (rode depois do 00_autenticacao_admin.sql)
+-- SI — Complementos que o site usa (rode depois do 00_autenticacao_admin.sql)
 -- Idempotente: pode rodar mais de uma vez.
 -- =====================================================================
 
