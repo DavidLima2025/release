@@ -131,7 +131,12 @@ export function useIntake(data: AppData, notify: Notify, enabled = true) {
         uploaded_by: data.currentUser?.id || null, description: `Enviado por ${sub.submitter.name}${kindLabel ? ` — ${kindLabel.toLowerCase()}` : ""}`,
       };
       if (f.kind === "photo" && cover && f.category === "rosto") { row.is_cover = true; cover = false; }
-      await supabase.from(table).insert(row);
+      const { data: saved } = await supabase.from(table).insert(row).select("id").single();
+      // Busca facial: lê o rosto já agora, em segundo plano (se o modelo está no aparelho).
+      if (f.kind === "photo" && saved?.id) {
+        const url = urls[f.path];
+        if (url) import("../lib/faceAutoIndex").then((m) => m.queueFaceIndex({ photoId: saved.id, authorId: author!.id, url, userId: data.currentUser?.id })).catch(() => undefined);
+      }
     }
     const { error } = await supabase.from("intake_submissions").update({
       status: "Aprovado", author_id: author.id, reviewed_by: data.currentUser?.id || null, reviewed_at: new Date().toISOString(),
