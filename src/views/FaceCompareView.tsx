@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Camera, Download, Loader2, ScanFace, Search, Upload, X } from "lucide-react";
 import { Card, CardContent, SectionHeader } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -7,6 +7,7 @@ import type { AppData } from "../hooks/useAppData";
 import { matchesText, type Author } from "../lib/domain";
 import { detectAnyOrientation, faceDistance, loadFaceApi, similarity, verdict, type FaceFound } from "../lib/face";
 import { arcEmbedding, arcIndex, arcVerdict, cosine, loadArc } from "../lib/arcface";
+import { indexPhoto, loadIndexed, searchFaces, type IndexedRow, type SearchHit } from "../lib/faceIndex";
 
 type Engine = "dlib" | "arc";
 const ENGINES: { id: Engine; name: string; desc: string }[] = [
@@ -38,6 +39,8 @@ export function FaceCompareView({ data }: { data: AppData }) {
   const [arc, setArc] = useState<{ status: "" | "baixando" | "iniciando" | "pronto" | "erro"; loaded: number; total: number; cached: boolean; saved: boolean | null; msg: string }>({ status: "", loaded: 0, total: 0, cached: false, saved: null, msg: "" });
   const [sim, setSim] = useState<number | null>(null);
   const [calc, setCalc] = useState(false);
+  const [mode, setMode] = useState<"comparar" | "buscar">(() => { try { return localStorage.getItem("faceMode") === "buscar" ? "buscar" : "comparar"; } catch { return "comparar"; } });
+  const pickMode = (m: "comparar" | "buscar") => { setMode(m); try { localStorage.setItem("faceMode", m); } catch { /* ok */ } };
 
   useEffect(() => {
     setModel("carregando");
@@ -56,6 +59,8 @@ export function FaceCompareView({ data }: { data: AppData }) {
   }
   const pickEngine = (e: Engine) => { setEngine(e); try { localStorage.setItem("faceEngine", e); } catch { /* ok */ } };
   useEffect(() => { if (engine === "arc" && arc.status === "") startArc(); }, [engine]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A busca na base usa sempre o buffalo_l.
+  useEffect(() => { if (mode === "buscar" && arc.status === "") startArc(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (which: "a" | "b", v: Side) => (which === "a" ? setA(v) : setB(v));
 
@@ -83,6 +88,19 @@ export function FaceCompareView({ data }: { data: AppData }) {
     } catch { window.alert("Não foi possível abrir a foto do alvo."); }
     finally { setBusy(false); }
   };
+
+  /** Resultado da busca → comparação lado a lado (foto procurada × foto do alvo). */
+  async function compareHit(hit: SearchHit) {
+    const au = data.authors.find((x) => x.id === hit.authorId); const ph = data.authorPhotos.find((x) => x.id === hit.photoId);
+    if (!au || !ph) { window.alert("Esse alvo ou foto não está mais na base."); return; }
+    pickMode("comparar"); pickEngine("arc"); setBusy(true);
+    try {
+      const blob = await fetch(data.getIntelFileUrl(ph.filePath)).then((r) => r.blob());
+      await load("b", URL.createObjectURL(blob), au.name, au);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch { window.alert("Não foi possível abrir a foto do alvo."); }
+    finally { setBusy(false); }
+  }
 
   const fa = a.faces[a.pick]; const fb = b.faces[b.pick];
   const dist = fa && fb ? faceDistance(fa.emb, fb.emb) : null;
@@ -152,31 +170,7 @@ export function FaceCompareView({ data }: { data: AppData }) {
     onFile={(f) => fromFile(which, f)} onAuthor={(au) => fromAuthor(which, au)}
     onRotate={() => s.original && load(which, s.original, s.name, s.author, ((s.rotation || 0) + 90) % 360)} onPick={(i) => set(which, { ...s, pick: i })} onClear={() => set(which, EMPTY)} />;
 
-  return (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3 rounded-sm border border-status-risk/40 bg-status-risk/10 p-3 text-sm">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-status-risk" />
-        <p><b>Auxílio à análise, não identificação.</b> O índice mede semelhança entre rostos e pode errar — principalmente com foto de baixa qualidade, de lado, com óculos escuros, boné, máscara, luz forte ou muitos anos de diferença. Confirme por reconhecimento formal ou perícia. As fotos são analisadas no seu aparelho e não são enviadas a nenhum serviço externo.</p>
-      </div>
-      {model === "carregando" && <p className="flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Carregando o modelo de reconhecimento (só na primeira vez, alguns MB)…</p>}
-      {model === "erro" && <p className="rounded-sm bg-status-late/10 p-3 text-sm font-semibold text-status-late">Não foi possível carregar o modelo de reconhecimento. Atualize a página; se continuar, me avise.</p>}
-
-      <Card>
-        <CardContent>
-          <SectionHeader icon={ScanFace} title="Modelo de comparação" />
-          <div role="radiogroup" aria-label="Modelo de comparação" className="grid gap-3 md:grid-cols-2">
-            {ENGINES.map((e) => (
-              <button key={e.id} type="button" role="radio" aria-checked={engine === e.id} onClick={() => pickEngine(e.id)}
-                className={`rounded-sm border-2 p-3 text-left text-sm transition-colors ${engine === e.id ? "border-pm-gold bg-pm-cream/60" : "border-pm-line hover:border-pm-gold/60"}`}>
-                <span className="flex items-center gap-2">
-                  <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${engine === e.id ? "border-pm-gold" : "border-pm-line"}`}>{engine === e.id && <span className="h-2 w-2 rounded-full bg-pm-gold" />}</span>
-                  <b className="uppercase">{e.name}</b>
-                </span>
-                <span className="mt-1 block text-xs text-pm-muted">{e.desc}</span>
-              </button>
-            ))}
-          </div>
-          {engine === "arc" && (
+  const arcInfo = (
             <div className="mt-3 space-y-2 text-sm">
               {arc.status === "baixando" && (
                 <div>
@@ -195,7 +189,46 @@ export function FaceCompareView({ data }: { data: AppData }) {
               )}
               <p className="text-[11px] text-pm-muted">O modelo é baixado do Hugging Face (as fotos não são enviadas). É um modelo do InsightFace, de licença só para pesquisa não comercial: confirme o enquadramento antes de uso operacional. Os limiares do índice são iniciais e devem ser ajustados com testes reais.</p>
             </div>
-          )}
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start gap-3 rounded-sm border border-status-risk/40 bg-status-risk/10 p-3 text-sm">
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-status-risk" />
+        <p><b>Auxílio à análise, não identificação.</b> O índice mede semelhança entre rostos e pode errar — principalmente com foto de baixa qualidade, de lado, com óculos escuros, boné, máscara, luz forte ou muitos anos de diferença. Confirme por reconhecimento formal ou perícia. As fotos são analisadas no seu aparelho e não são enviadas a nenhum serviço externo.</p>
+      </div>
+      {model === "carregando" && <p className="flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Carregando o modelo de reconhecimento (só na primeira vez, alguns MB)…</p>}
+      {model === "erro" && <p className="rounded-sm bg-status-late/10 p-3 text-sm font-semibold text-status-late">Não foi possível carregar o modelo de reconhecimento. Atualize a página; se continuar, me avise.</p>}
+
+      <div role="tablist" aria-label="Tipo de análise" className="grid grid-cols-2 gap-1 rounded-sm border border-pm-line bg-pm-cream/50 p-1">
+        {([["comparar", "Comparar duas fotos"], ["buscar", "Buscar na base de alvos"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => pickMode(id)}
+            className={`rounded-sm px-3 py-2 text-sm font-black uppercase tracking-wide transition-colors ${mode === id ? "bg-pm-black text-pm-gold-light" : "text-pm-muted hover:text-pm-ink"}`}>{label}</button>
+        ))}
+      </div>
+
+      {mode === "buscar" ? (
+        <FaceSearch data={data} q={a} slot={<FaceSlot side={a} label="Foto procurada" data={data} busy={busy}
+          onFile={(f) => fromFile("a", f)} onAuthor={(au) => fromAuthor("a", au)}
+          onRotate={() => a.original && load("a", a.original, a.name, a.author, ((a.rotation || 0) + 90) % 360)} onPick={(i) => setA({ ...a, pick: i })} onClear={() => setA(EMPTY)} />}
+          arcReady={arc.status === "pronto"} arcInfo={arcInfo} onCompare={compareHit} />
+      ) : (<>
+      <Card>
+        <CardContent>
+          <SectionHeader icon={ScanFace} title="Modelo de comparação" />
+          <div role="radiogroup" aria-label="Modelo de comparação" className="grid gap-3 md:grid-cols-2">
+            {ENGINES.map((e) => (
+              <button key={e.id} type="button" role="radio" aria-checked={engine === e.id} onClick={() => pickEngine(e.id)}
+                className={`rounded-sm border-2 p-3 text-left text-sm transition-colors ${engine === e.id ? "border-pm-gold bg-pm-cream/60" : "border-pm-line hover:border-pm-gold/60"}`}>
+                <span className="flex items-center gap-2">
+                  <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${engine === e.id ? "border-pm-gold" : "border-pm-line"}`}>{engine === e.id && <span className="h-2 w-2 rounded-full bg-pm-gold" />}</span>
+                  <b className="uppercase">{e.name}</b>
+                </span>
+                <span className="mt-1 block text-xs text-pm-muted">{e.desc}</span>
+              </button>
+            ))}
+          </div>
+          {engine === "arc" && arcInfo}
         </CardContent>
       </Card>
 
@@ -244,6 +277,7 @@ export function FaceCompareView({ data }: { data: AppData }) {
           </CardContent>
         </Card>
       )}
+      </>)}
     </div>
   );
 }
@@ -309,5 +343,139 @@ function FaceSlot({ side, label, data, busy, onFile, onAuthor, onPick, onClear, 
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const isImage = (p: { mimeType: string; fileName: string }) => (p.mimeType || "").startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(p.fileName || "");
+
+/** Busca 1 → muitos: uma foto contra as fotos dos alvos já lidas pelo buffalo_l. */
+function FaceSearch({ data, q, slot, arcReady, arcInfo, onCompare }: {
+  data: AppData; q: Side; slot: ReactNode; arcReady: boolean; arcInfo: ReactNode; onCompare: (h: SearchHit) => void;
+}) {
+  const [indexed, setIndexed] = useState<IndexedRow[] | null>(null);
+  const [idxErr, setIdxErr] = useState("");
+  const [job, setJob] = useState({ running: false, done: 0, total: 0, fails: 0, stopped: false });
+  const stop = useRef(false); const autoRan = useRef(false);
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [err, setErr] = useState("");
+  const [nonce, setNonce] = useState(0);
+
+  const photos = data.authorPhotos.filter(isImage);
+  const doneIds = new Set((indexed || []).map((r) => r.photoId));
+  const pending = indexed ? photos.filter((p) => !doneIds.has(p.id)) : [];
+  const noFace = (indexed || []).filter((r) => r.noFace).length;
+  const readable = (indexed?.length || 0) - noFace;
+
+  useEffect(() => {
+    loadIndexed().then(setIndexed).catch((e) => { console.error(e); setIdxErr(String(e?.message || e)); });
+    return () => { stop.current = true; };
+  }, []);
+
+  async function runIndex() {
+    const list = pending; if (!list.length) return;
+    stop.current = false; setJob({ running: true, done: 0, total: list.length, fails: 0, stopped: false });
+    let fails = 0; let n = 0;
+    for (const p of list) {
+      if (stop.current) break;
+      try { const ok = await indexPhoto(p, data.getIntelFileUrl(p.filePath), data.currentUser?.id); setIndexed((cur) => [...(cur || []), { photoId: p.id, noFace: !ok }]); }
+      catch (e) { console.error("[busca facial] foto", p.fileName, e); fails += 1; }
+      n += 1; setJob((j) => ({ ...j, done: n, fails }));
+    }
+    setJob((j) => ({ ...j, running: false, stopped: stop.current }));
+    if (n - fails > 0) data.addAudit("Busca facial — base lida", `Leu ${n - fails} foto(s) de alvos com o buffalo_l${fails ? ` (${fails} falha(s))` : ""}.`);
+  }
+  // Lê sozinho as fotos novas quando o modelo e os links das fotos estão prontos (uma vez por visita).
+  useEffect(() => {
+    if (arcReady && indexed && !data.loading && pending.length && !job.running && !autoRan.current) { autoRan.current = true; runIndex(); }
+  }, [arcReady, indexed, data.loading, pending.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const f = q.faces[q.pick];
+  useEffect(() => {
+    if (!arcReady || !f || !q.img) { setHits(null); setErr(""); return; }
+    let dead = false; setSearching(true); setErr("");
+    (async () => {
+      try {
+        const e = await arcEmbedding(q.img!, f);
+        const h = await searchFaces(e, 10);
+        if (dead) return;
+        setHits(h);
+        const top = h[0]; const au = top && data.authors.find((x) => x.id === top.authorId);
+        data.addAudit("Busca facial na base", `Foto ${q.name || "enviada"} [buffalo_l]: ${h.length} resultado(s)${top ? `; mais parecido: ${au?.name || "alvo"} (índice ${arcIndex(top.similarity)}%, cosseno ${top.similarity.toFixed(3)})` : ""}.`);
+      } catch (e) { console.error(e); if (!dead) { setHits(null); setErr(String((e as Error)?.message || e)); } }
+      finally { if (!dead) setSearching(false); }
+    })();
+    return () => { dead = true; };
+  }, [arcReady, f, q.img, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toneCls: Record<string, string> = { done: "bg-status-done text-white", risk: "bg-status-risk text-white", late: "bg-status-late text-white", muted: "bg-pm-sand text-pm-ink" };
+  const strong = (hits || []).filter((h) => h.similarity >= 0.28).length;
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardContent>
+          <SectionHeader icon={ScanFace} title="Base de rostos" subtitle="Fotos dos alvos lidas pelo buffalo_l (ArcFace). Fotos novas são lidas sozinhas ao abrir esta tela." />
+          {idxErr ? <p className="rounded-sm bg-status-late/10 p-3 text-sm font-semibold text-status-late">Não foi possível abrir a base de rostos: {idxErr}</p>
+            : !indexed ? <p className="flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Abrindo a base…</p>
+            : (
+              <div className="space-y-2 text-sm">
+                <p><b>{readable}</b> foto(s) lidas de <b>{photos.length}</b>{noFace ? <> · <span className="text-pm-muted">{noFace} sem rosto legível</span></> : null}{pending.length && !job.running ? <> · <b className="text-status-risk">{pending.length} ainda não lida(s)</b></> : null}</p>
+                {job.running && (
+                  <div>
+                    <p className="flex items-center gap-2 text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Lendo as fotos dos alvos: <b>{job.done} de {job.total}</b>{job.fails ? ` · ${job.fails} falha(s)` : ""}. Deixe esta tela aberta.</p>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-pm-line"><div className="h-2 rounded-full bg-pm-gold" style={{ width: `${(job.done / (job.total || 1)) * 100}%` }} /></div>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {job.running ? <Button size="sm" variant="ghost" onClick={() => { stop.current = true; }}>Pausar</Button>
+                    : pending.length > 0 && <Button size="sm" disabled={!arcReady} onClick={runIndex}>{job.fails || job.stopped ? "Continuar / tentar de novo" : "Ler fotos novas"} ({pending.length})</Button>}
+                  {!job.running && job.total > 0 && q.faces.length > 0 && <Button size="sm" variant="ghost" onClick={() => setNonce((n) => n + 1)}><Search />Buscar de novo</Button>}
+                </div>
+                {!job.running && job.fails > 0 && <p className="text-xs font-semibold text-status-risk">{job.fails} foto(s) não puderam ser abertas agora. Tente de novo mais tarde.</p>}
+              </div>
+            )}
+          {!arcReady && arcInfo}
+        </CardContent>
+      </Card>
+
+      {slot}
+
+      {f && !arcReady && <p className="flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Aguardando o modelo buffalo_l ficar pronto…</p>}
+      {searching && <p className="flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />Procurando rostos parecidos na base…</p>}
+      {err && <p className="rounded-sm bg-status-late/10 p-3 text-sm font-semibold text-status-late">Falha na busca: {err}</p>}
+
+      {hits && !searching && (
+        <Card>
+          <CardContent>
+            <SectionHeader icon={Search} title="Mais parecidos na base" subtitle={hits.length ? `${hits.length} alvo(s), do mais parecido ao menos parecido. Toque em "Comparar" para ver lado a lado.` : undefined} />
+            {!hits.length ? <p className="text-sm text-pm-muted">A base ainda não tem fotos lidas. Aguarde a leitura terminar e busque de novo.</p> : (<>
+              {strong === 0 && <p className="mb-3 rounded-sm bg-pm-sand/60 px-3 py-2 text-sm font-semibold">Nenhum alvo passou do ponto de decisão: provavelmente essa pessoa não está na base (ou a foto está ruim).</p>}
+              <ol className="grid gap-2">
+                {hits.map((h, i) => {
+                  const au = data.authors.find((x) => x.id === h.authorId); const ph = data.authorPhotos.find((x) => x.id === h.photoId);
+                  const v = arcVerdict(h.similarity, (f?.warnings.length || 0) > 0); const idx = arcIndex(h.similarity);
+                  return (
+                    <li key={h.authorId} className={`flex min-w-0 items-center gap-3 rounded-sm border p-2 ${h.similarity >= 0.28 ? "border-pm-gold/70" : "border-pm-line opacity-80"}`}>
+                      <span className="w-5 shrink-0 text-center text-xs font-black text-pm-muted">{i + 1}</span>
+                      {ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-sm bg-pm-black object-cover" /> : <span className="h-16 w-16 shrink-0 rounded-sm bg-pm-line" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-black uppercase [overflow-wrap:anywhere]">{au?.name || "Alvo removido"}{au?.alias ? <span className="font-semibold normal-case text-pm-muted"> ("{au.alias}")</span> : null}</p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded-sm px-1.5 py-0.5 font-black uppercase ${toneCls[v.tone]}`}>{v.label}</span><span className="text-pm-muted">cosseno {h.similarity.toFixed(3)}</span></p>
+                      </div>
+                      <div className="grid shrink-0 justify-items-end gap-1">
+                        <span className="text-2xl font-black leading-none">{idx}%</span>
+                        <Button size="sm" variant={i === 0 && h.similarity >= 0.28 ? "gold" : "outline"} onClick={() => onCompare(h)}>Comparar</Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="mt-3 text-[11px] text-pm-muted">Lista de candidatos para análise, não identificação. O índice é o mesmo da comparação lado a lado (50% no ponto de decisão do modelo). Confira sempre por reconhecimento formal ou perícia.</p>
+            </>)}
+          </CardContent>
+        </Card>
+      )}
+    </div>
   );
 }
