@@ -48,6 +48,21 @@ export async function indexPhoto(photo: AuthorFile, url: string, userId?: string
   } finally { URL.revokeObjectURL(local); }
 }
 
+// Fila: fotos recém-cadastradas são lidas uma de cada vez, em segundo plano, sem travar o cadastro.
+let fila: Promise<unknown> = Promise.resolve();
+
+/** Lê o rosto de uma foto que acabou de ser cadastrada, usando o próprio arquivo (sem baixar de novo).
+ *  Se falhar ou a página fechar antes, a tela Comparar Faces lê depois, como antes. */
+export function indexNewPhoto(photo: { id: string; authorId: string }, file: Blob, userId?: string | null) {
+  fila = fila.then(async () => {
+    const url = URL.createObjectURL(file);
+    try { await indexPhoto(photo as AuthorFile, url, userId); }
+    catch (e) { console.warn("Busca facial: não li a foto agora, fica para a tela Comparar Faces.", e); }
+    finally { URL.revokeObjectURL(url); }
+  });
+  return fila;
+}
+
 /** Os k alvos mais parecidos (melhor foto de cada um). */
 export async function searchFaces(e: Float32Array, k = 10): Promise<SearchHit[]> {
   const { data, error } = await supabase.rpc("face_search", { q: vec(e), k, p_model: FACE_MODEL });
