@@ -683,14 +683,17 @@ export function useAppData(notify: Notify) {
     if (upload.error) { notify(`Erro ao subir ${file.name}: ${storageErrorText(upload.error)}`, "error"); return false; }
     // Foto nova enviada como capa: as outras deixam de ser capa antes.
     if (kind === "photo" && options.cover) await supabase.from("author_photos").update({ is_cover: false }).eq("author_id", author.id);
-    const { error } = await supabase.from(table).insert({
+    const { data: saved, error } = await supabase.from(table).insert({
       author_id: author.id, file_name: file.name, file_path: path, file_size: file.size, mime_type: file.type, uploaded_by: currentUser?.id || null,
       description: options.description || null,
       ...(kind === "report" && options.geo ? reportGeoRow(options.geo) : {}),
       ...(kind === "photo" && options.cover ? { is_cover: true } : {}),
       ...(kind === "photo" && options.category && options.category !== "perfil" ? { category: options.category } : {}),
-    });
+    }).select("id").single();
     if (error) { notify("Arquivo enviado, mas houve erro ao registrar no banco.", "error"); return false; }
+    // Busca facial: lê o rosto já agora, em segundo plano (se o modelo está no aparelho).
+    if (kind === "photo" && saved?.id && (file.type || "image/").startsWith("image/"))
+      import("../lib/faceAutoIndex").then((m) => m.queueFaceIndex({ photoId: saved.id, authorId: author.id, blob: file, userId: currentUser?.id })).catch(() => undefined);
     if (!options.noAudit) await addAudit(kind === "photo" ? "Foto anexada" : "Relatório anexado", `Anexou ${file.name} no card: ${author.name}.`);
     if (!options.silent) notify(kind === "photo" ? "Foto anexada." : "Relatório anexado.");
     reload();

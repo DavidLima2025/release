@@ -32,11 +32,15 @@ function toImage(src: string) {
 export async function indexPhoto(photo: AuthorFile, url: string, userId?: string | null): Promise<boolean> {
   if (!url) throw new Error("Foto sem link de acesso.");
   const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); });
+  return indexBlob(photo.id, photo.authorId, blob, userId);
+}
+
+export async function indexBlob(photoId: string, authorId: string, blob: Blob, userId?: string | null): Promise<boolean> {
   const local = URL.createObjectURL(blob);
   try {
     const r = await detectAnyOrientation(await toImage(local));
     const face = [...r.faces].sort((x, y) => area(y) - area(x))[0];
-    const row: Record<string, unknown> = { photo_id: photo.id, author_id: photo.authorId, model: FACE_MODEL, created_by: userId || null, rotation: r.rotation };
+    const row: Record<string, unknown> = { photo_id: photoId, author_id: authorId, model: FACE_MODEL, created_by: userId || null, rotation: r.rotation };
     if (face) {
       const e = await arcEmbedding(r.img, face);
       Object.assign(row, { embedding: vec(e), no_face: false, box: face.box, warnings: face.warnings.join("; ") });
