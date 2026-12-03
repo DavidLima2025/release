@@ -145,7 +145,7 @@ export function buildReport(input: ReportInput): ReportModel {
   let n = 0;
   let quadro = 0;
   let figura = 0;
-  const source = `Fonte: Seção de Inteligência da 6ª CIA PM (${today.getFullYear()}).`;
+  const source = `Fonte: Seção de Inteligência (${today.getFullYear()}).`;
   const push = (title: string, blocks: Block[]) => { if (blocks.length) { n += 1; sections.push({ number: String(n), title, level: 1, blocks }); } };
 
   // 1 Introdução
@@ -248,7 +248,7 @@ export function buildReport(input: ReportInput): ReportModel {
   references.sort((a, b) => a.map((s) => s.text).join("").localeCompare(b.map((s) => s.text).join(""), "pt-BR"));
 
   return {
-    institution: input.unit || ["POLÍCIA MILITAR DE MINAS GERAIS", "1ª REGIÃO DE POLÍCIA MILITAR", "1º BATALHÃO DE POLÍCIA MILITAR", "6ª COMPANHIA DE POLÍCIA MILITAR", "SEÇÃO DE INTELIGÊNCIA"],
+    institution: input.unit || ["POLÍCIA MILITAR DE MINAS GERAIS", "SEÇÃO DE INTELIGÊNCIA"],
     title: inv.title.toUpperCase(),
     subtitle: "Relatório de Inteligência",
     code: inv.code,
@@ -257,7 +257,7 @@ export function buildReport(input: ReportInput): ReportModel {
     year: String(today.getFullYear()),
     dateLong: dateLong(today),
     authors: team.length ? team : [input.generatedBy],
-    nature: `Relatório de inteligência ${inv.code ? `(${inv.code}) ` : ""}elaborado pela Seção de Inteligência da 6ª Companhia de Polícia Militar${inv.destination ? `, com difusão para ${inv.destination.replace(/\.$/, "")}` : ""}.`,
+    nature: `Relatório de inteligência ${inv.code ? `(${inv.code}) ` : ""}elaborado pela Seção de Inteligência${inv.destination ? `, com difusão para ${inv.destination.replace(/\.$/, "")}` : ""}.`,
     sections,
     references,
     people: input.people,

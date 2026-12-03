@@ -102,7 +102,7 @@ function CreateInvestigationModal({ open, data, onClose, onCreate }: { open: boo
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onCreate(form); }}>
         <Field label="Título" className="md:col-span-2"><Input autoFocus value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Ex.: Tráfico de drogas na Vila X" /></Field>
         <Field label="Objetivo" className="md:col-span-2"><Textarea rows={3} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder="O que a investigação precisa responder?" /></Field>
-        <Field label="Origem da demanda" className="md:col-span-2"><Input value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Ex.: determinação do Cmt da 6ª CIA após aumento de ocorrências" /></Field>
+        <Field label="Origem da demanda" className="md:col-span-2"><Input value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Ex.: determinação do comandante após aumento de ocorrências" /></Field>
         <Field label="Natureza"><Input value={form.nature} onChange={(e) => set("nature", e.target.value)} placeholder="Ex.: Tráfico de drogas" /></Field>
         <Field label="Área / bairros"><Input value={form.area} onChange={(e) => set("area", e.target.value)} /></Field>
         <Field label="Responsável"><Select value={form.responsibleId} onChange={(e) => set("responsibleId", e.target.value)}>{analysts.map((u) => <option key={u.id} value={u.id}>{u.warName || u.name}</option>)}</Select></Field>

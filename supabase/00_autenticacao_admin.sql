@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — Autenticação, sessões, administrador e auditoria
+-- SI — Autenticação, sessões, administrador e auditoria
 -- Execute no Supabase: SQL Editor > New query > cole tudo > Run.
 -- Pode rodar mais de uma vez (é idempotente).
 --

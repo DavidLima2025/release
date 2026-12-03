@@ -10,7 +10,7 @@ import { AppUser, MAIN_ADMIN_LOGIN, USER_ROLES, matchesText } from "../lib/domai
 import { formatDateTimeBR } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
 
-const EMPTY = { name: "", warName: "", register: "", unit: "6ª CIA PM", role: "Analista", email: "", phone: "", login: "", password: "", status: "Ativo" };
+const EMPTY = { name: "", warName: "", register: "", unit: "", role: "Analista", email: "", phone: "", login: "", password: "", status: "Ativo" };
 
 const ROLE_INFO: Record<string, string> = {
   Administrador: "Tudo, inclusive usuários, senhas e auditoria",

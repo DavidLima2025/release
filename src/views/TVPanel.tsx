@@ -46,7 +46,7 @@ export function TVPanel({ data, onClose }: { data: AppData; onClose: () => void 
           <PmmgShield className="h-20 w-auto" />
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.35em] text-pm-gold-light">● Ao vivo · Seção de Inteligência</p>
-            <h1 className="font-display text-5xl font-black uppercase tracking-tight">SI 6ª CIA</h1>
+            <h1 className="font-display text-5xl font-black uppercase tracking-tight">SI</h1>
           </div>
         </div>
         <div className="flex items-center gap-4">

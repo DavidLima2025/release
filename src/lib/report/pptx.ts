@@ -41,7 +41,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = model.authors.join(", ");
-  pptx.company = "PMMG — SI 6ª CIA";
+  pptx.company = "PMMG — Seção de Inteligência";
   pptx.title = `${model.subtitle} — ${model.title}`;
   pptx.subject = model.classification;
   const logo = model.input.logo;
@@ -90,7 +90,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
   }
   cover.addText(model.title, { x: 0.8, y: 4.55, w: W - 1.6, h: 1.25, align: "center", valign: "middle", fontFace: TITLE_FONT, fontSize: 30, color: BLACK, fit: "shrink" });
   cover.addText(`${model.subtitle}${model.code ? ` · ${model.code}` : ""}`.toUpperCase(), { x: 0.8, y: 5.8, w: W - 1.6, h: 0.4, align: "center", fontFace: BODY_FONT, fontSize: 14, color: BLACK, charSpacing: 2 });
-  cover.addText(`${model.institution[model.institution.length - 1]} · ${model.institution[3] || ""} · ${model.place.toUpperCase()}, ${model.dateLong.toUpperCase()}`, { x: 0.8, y: 6.55, w: W - 1.6, h: 0.35, align: "center", fontFace: BODY_FONT, fontSize: 11, color: INK });
+  cover.addText(`${[model.institution[model.institution.length - 1], model.place.toUpperCase()].filter(Boolean).join(" · ")}, ${model.dateLong.toUpperCase()}`, { x: 0.8, y: 6.55, w: W - 1.6, h: 0.35, align: "center", fontFace: BODY_FONT, fontSize: 11, color: INK });
   if (model.classification) cover.addText(model.classification, { x: W - 3.3, y: 0.15, w: 3, h: 0.35, align: "right", fontFace: TITLE_FONT, fontSize: 12, color: "FFFFFF", bold: true });
 
   // ---------- Roteiro ----------
@@ -242,7 +242,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
     for (let i = 0; i < rows.length; i += perSlide) {
       const part = rows.slice(i, i + perSlide);
       const pages = Math.ceil(rows.length / perSlide);
-      const slide = content(pages > 1 ? `${title} (${i / perSlide + 1}/${pages})` : title, subtitle || `Fonte: Seção de Inteligência da 6ª CIA PM (${model.year})`);
+      const slide = content(pages > 1 ? `${title} (${i / perSlide + 1}/${pages})` : title, subtitle || `Fonte: Seção de Inteligência (${model.year})`);
       slide.addTable([header(headers), ...body(part)], { ...tableStyle, x: 1.3, y: 1.65, w: 11.4, colW, fontSize: 11, autoPage: false });
     }
   };
@@ -294,7 +294,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
   end.background = { color: BLACK };
   end.addShape(pptx.ShapeType.rect, { x: 0, y: H - 2.2, w: W, h: 2.2, fill: { color: GOLD }, line: { color: GOLD } });
   if (logo) { const h = 3.0; const w = (logo.width / logo.height) * h; end.addImage({ data: logo.dataUrl, x: (W - w) / 2, y: 1.0, w, h }); }
-  end.addText("SEÇÃO DE INTELIGÊNCIA · 6ª CIA PM", { x: 0.8, y: H - 1.75, w: W - 1.6, h: 0.6, align: "center", fontFace: TITLE_FONT, fontSize: 24, color: BLACK });
+  end.addText("SEÇÃO DE INTELIGÊNCIA", { x: 0.8, y: H - 1.75, w: W - 1.6, h: 0.6, align: "center", fontFace: TITLE_FONT, fontSize: 24, color: BLACK });
   end.addText(model.classification ? `${model.classification} — difusão restrita ao destinatário` : model.place, { x: 0.8, y: H - 1.1, w: W - 1.6, h: 0.4, align: "center", fontFace: BODY_FONT, fontSize: 12, color: BLACK });
 
   const out = await pptx.write({ outputType: "uint8array" });

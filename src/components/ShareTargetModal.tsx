@@ -21,7 +21,7 @@ const PARTS = [
 type Part = (typeof PARTS)[number][0];
 
 export function buildTargetText(a: Author, parts: Set<Part>, folder: string) {
-  const lines = ["*🔒 RESERVADO — SI 6ª CIA*", `*${a.name}*${a.alias ? ` — vulgo "${a.alias}"` : ""}`];
+  const lines = ["*🔒 RESERVADO*", `*${a.name}*${a.alias ? ` — vulgo "${a.alias}"` : ""}`];
   if (parts.has("ident")) lines.push(`Situação: ${a.status}${a.riskLevel ? ` · risco ${a.riskLevel.toLowerCase()}` : ""}${folder ? ` · ${folder}` : ""}`);
   if (parts.has("pessoais")) {
     if (a.birthDate) lines.push(`Nascimento: ${formatBR(a.birthDate)}`);

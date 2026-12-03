@@ -55,7 +55,7 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(clean(`Dossiê ${input.code} — ${input.title}`));
   doc.setSubject("RESERVADO");
-  doc.setProducer("SI 6ª CIA");
+  doc.setProducer("Seção de Inteligência");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const italic = await doc.embedFont(StandardFonts.HelveticaOblique);

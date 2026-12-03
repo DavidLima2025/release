@@ -493,8 +493,8 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
   doc.setTitle(`${model.subtitle} — ${model.title}`);
   doc.setAuthor(model.authors.join(", "));
   doc.setSubject(model.classification ? `${model.classification} — ${model.code}` : model.code);
-  doc.setCreator("SI 6ª CIA — Sistema de Controle de Demandas");
-  doc.setProducer("SI 6ª CIA");
+  doc.setCreator("Seção de Inteligência");
+  doc.setProducer("Seção de Inteligência");
   doc.setLanguage("pt-BR");
 
   const w = new Writer(doc, fonts, model.classification);
@@ -512,7 +512,7 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
   for (let i = 0; i < summaryPagesCount; i += 1) { w.addPage(false); summaryPages.push(w.page); }
 
   const entries: { number: string; title: string; level: number; page: number }[] = [];
-  const source = `Fonte: Seção de Inteligência da 6ª CIA PM (${model.year}).`;
+  const source = `Fonte: Seção de Inteligência (${model.year}).`;
   for (const section of model.sections) {
     if (section.level === 1) {
       w.addPage();

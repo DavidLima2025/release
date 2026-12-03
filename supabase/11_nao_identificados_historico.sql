@@ -1,4 +1,4 @@
--- SI 6ª CIA — 11: alvo "não identificado" no organograma (sem card no banco de alvos)
+-- SI — 11: alvo "não identificado" no organograma (sem card no banco de alvos)
 -- e histórico do grupo (entradas, saídas, prisões, troca de função). Idempotente.
 alter table public.investigation_targets alter column author_id drop not null;
 alter table public.investigation_targets add column if not exists label text not null default '';

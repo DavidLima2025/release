@@ -71,7 +71,7 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(clean(`Ficha de alvo — ${input.name}`));
   doc.setSubject("RESERVADO");
-  doc.setProducer("SI 6ª CIA");
+  doc.setProducer("Seção de Inteligência");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const embed = async (img?: ReportImage) => (img ? (img.type === "png" ? doc.embedPng(img.bytes) : doc.embedJpg(img.bytes)) : undefined);
@@ -93,7 +93,7 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
     if (first) {
       if (logo) { const h = 62; page.drawImage(logo, { x: M, y: H - 76, width: (logo.width / logo.height) * h, height: h }); }
       text("POLÍCIA MILITAR DE MINAS GERAIS", M + 62, H - 32, 9, bold, GOLD);
-      text("SEÇÃO DE INTELIGÊNCIA · 6ª CIA · 1º BPM", M + 62, H - 45, 8, regular, WHITE);
+      text("SEÇÃO DE INTELIGÊNCIA", M + 62, H - 45, 8, regular, WHITE);
       text("FICHA DE ALVO", M + 62, H - 68, 20, bold, WHITE);
       const tag = "RESERVADO";
       const tw = bold.widthOfTextAtSize(tag, 11);

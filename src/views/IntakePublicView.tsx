@@ -35,7 +35,7 @@ export function IntakePublicView({ token }: { token: string }) {
   const boRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.title = "Cadastro de alvo · SI 6ª CIA";
+    document.title = "Cadastro de alvo";
     supabase.rpc("intake_link_info", { p_token: token }).then(({ data, error: err }) => {
       if (err) setInfo({ valid: false, reason: "Não foi possível conferir o link. Tente de novo em instantes." });
       else setInfo(data as any);
@@ -118,7 +118,7 @@ export function IntakePublicView({ token }: { token: string }) {
         <div className="mx-auto flex max-w-2xl items-center gap-3">
           <PmmgShield className="h-12 w-auto" />
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">SI 6ª CIA · Inteligência</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">Inteligência</p>
             <h1 className="font-display text-xl font-black uppercase leading-tight">Cadastro de alvo</h1>
             {info?.valid && <p className="text-xs text-white/70">{info.label}</p>}
           </div>
@@ -138,7 +138,7 @@ export function IntakePublicView({ token }: { token: string }) {
           <div className="rounded-sm border-l-4 border-status-done bg-white p-6 text-center shadow-panel">
             <CheckCircle2 className="mx-auto h-12 w-12 text-status-done" />
             <p className="mt-2 font-display text-2xl font-black uppercase">Enviado</p>
-            <p className="mt-1 text-sm text-pm-muted">O cadastro chegou à SI 6ª CIA e será conferido antes de entrar na base. {sent > 1 ? `${sent} alvos enviados nesta sessão.` : ""}</p>
+            <p className="mt-1 text-sm text-pm-muted">O cadastro chegou à Seção de Inteligência e será conferido antes de entrar na base. {sent > 1 ? `${sent} alvos enviados nesta sessão.` : ""}</p>
             <Button variant="primary" size="lg" className="mt-5 w-full" onClick={another}><UserPlus />Cadastrar outro alvo</Button>
           </div>
         )}
@@ -152,7 +152,7 @@ export function IntakePublicView({ token }: { token: string }) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Posto/graduação e nome *"><Input value={submitter.name} onChange={(e) => setS("name", e.target.value)} placeholder="Ex.: Sgt Fulano" autoComplete="name" /></Field>
                 <Field label="Nº PM"><Input value={submitter.register} onChange={(e) => setS("register", e.target.value)} inputMode="numeric" /></Field>
-                <Field label="Unidade *"><Input value={submitter.unit} onChange={(e) => setS("unit", e.target.value)} placeholder="Ex.: 16º BPM / 2ª Cia" /></Field>
+                <Field label="Unidade *"><Input value={submitter.unit} onChange={(e) => setS("unit", e.target.value)} placeholder="Ex.: batalhão / companhia" /></Field>
                 <Field label="Telefone (WhatsApp)"><Input value={submitter.phone} onChange={(e) => setS("phone", e.target.value)} inputMode="tel" autoComplete="tel" /></Field>
               </div>
             </section>

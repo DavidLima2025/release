@@ -1,5 +1,5 @@
 -- =====================================================================
--- SI 6ª CIA — 05: mapa criminal das investigações.
+-- SI — 05: mapa criminal das investigações.
 -- Coordenadas dos fatos (lidas do REDS ou marcadas no mapa) e da
 -- residência dos alvos. Idempotente.
 -- =====================================================================

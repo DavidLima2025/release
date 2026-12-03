@@ -162,7 +162,7 @@ function field(rows: Row[], label: RegExp, from = 0, to = rows.length): string {
     const start = labelSeg.x0 - 12;
     const end = nextLabel ? nextLabel.x0 - 3 : Infinity;
 
-    // Valor na mesma linha (ex.: "UNIDADE MILITAR:  6 CIA PM/1 BPM").
+    // Valor na mesma linha (ex.: "UNIDADE MILITAR:  X CIA PM/Y BPM").
     const inline = row.segments.filter((s) => s.kind === "value" && s.x0 > labelSeg.x1 && s.x0 < end);
     if (inline.length) return clean(inline.map((s) => s.text).join(" "));
 
