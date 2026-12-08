@@ -1,0 +1,27 @@
+# Confere cada mudança antes de ir para o ar: instala exatamente as versões travadas,
+# procura falhas conhecidas nas dependências e compila o site.
+name: Verificar
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-fund
+      - name: Falhas conhecidas nas dependências (alta ou crítica)
+        run: npm audit --audit-level=high
+      - name: Compilação
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: chave-de-teste
+      - name: Tipos (informativo)
+        run: npx tsc --noEmit -p . || echo "::warning::Há avisos de tipos (não bloqueiam)."

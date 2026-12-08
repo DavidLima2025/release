@@ -568,6 +568,10 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
       page.drawText(text, { x: (PAGE_W - tw) / 2, y: PAGE_H - 1.2 * CM, size: SMALL, font: fonts.bold, color });
       page.drawText(text, { x: (PAGE_W - tw) / 2, y: 0.9 * CM, size: SMALL, font: fonts.bold, color: index === 0 ? BLACK : RED });
     }
+    if (index > 0 && model.generatedBy) {
+      const mark = clean(`Gerado por ${model.generatedBy} em ${new Date().toLocaleString("pt-BR")} · difusão restrita`);
+      page.drawText(mark, { x: 2 * CM, y: 0.5 * CM, size: SMALL - 2, font: fonts.regular, color: INK, opacity: 0.6 });
+    }
     if (w.bodyStart >= 0 && index >= w.bodyStart) {
       const num = String(index);
       const nw = fonts.regular.widthOfTextAtSize(num, SMALL);

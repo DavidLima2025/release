@@ -9,8 +9,9 @@ import { PmmgShield } from "./Brand";
 /** Regras mínimas de senha (as mesmas conferidas no servidor: 8+ caracteres). */
 export function passwordProblems(value: string) {
   const problems: string[] = [];
-  if (value.length < 8) problems.push("pelo menos 8 caracteres");
+  if (value.length < 10) problems.push("pelo menos 10 caracteres");
   if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) problems.push("letras e números");
+  if (/^(.)\1+$/.test(value.toLowerCase()) || /(1234567|abcdefg|qwerty|senha|password|pmmg|policia|admin)/.test(value.toLowerCase())) problems.push("nada de sequências ou palavras óbvias");
   return problems;
 }
 
@@ -18,8 +19,8 @@ export function generateTempPassword() {
   const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz";
   const digits = "23456789";
   const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)];
-  const base = Array.from({ length: 6 }, () => pick(letters)).join("");
-  return `${base}${pick(digits)}${pick(digits)}@`;
+  const base = Array.from({ length: 9 }, () => pick(letters)).join("");
+  return `${base}${pick(digits)}${pick(digits)}${pick(digits)}@`;
 }
 
 export function PasswordInput({ value, onChange, autoFocus, autoComplete, name, className = "h-11" }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; autoComplete?: string; name?: string; className?: string }) {
@@ -60,11 +61,11 @@ export function ChangePasswordForm({ onSubmit, submitLabel, onCancel, username =
       {/* Campo de usuário (oculto) para o navegador ATUALIZAR a senha salva em vez de continuar preenchendo a antiga. */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
       <Field label="Senha atual"><PasswordInput name="current-password" value={current} onChange={setCurrent} autoFocus autoComplete="current-password" /></Field>
-      <Field label="Nova senha" hint="Mínimo de 8 caracteres, com letras e números."><PasswordInput name="new-password" value={next} onChange={setNext} autoComplete="new-password" /></Field>
+      <Field label="Nova senha" hint="Mínimo de 10 caracteres, com letras e números. Evite sequências e palavras óbvias."><PasswordInput name="new-password" value={next} onChange={setNext} autoComplete="new-password" /></Field>
       <Field label="Confirme a nova senha"><PasswordInput name="confirm-password" value={confirm} onChange={setConfirm} autoComplete="new-password" /></Field>
       {next && (
         <ul className="space-y-0.5 text-xs">
-          {["pelo menos 8 caracteres", "letras e números"].map((rule) => (
+          {["pelo menos 10 caracteres", "letras e números"].map((rule) => (
             <li key={rule} className={problems.includes(rule) ? "text-pm-muted" : "font-semibold text-status-done"}>{problems.includes(rule) ? "○" : "✓"} {rule}</li>
           ))}
           {confirm && <li className={next === confirm ? "font-semibold text-status-done" : "text-status-late"}>{next === confirm ? "✓" : "✗"} confirmação</li>}

@@ -32,6 +32,17 @@ export type Draft = {
   sentNames?: string[]; savedAt: number;
 };
 
-export const loadDraft = (token: string) => tx<Draft>("readonly", (s) => s.get(token));
+/** Rascunho com mais de 3 dias é descartado (dados de alvo não ficam esquecidos no celular). */
+const MAX_AGE = 3 * 24 * 3600 * 1000;
+export async function loadDraft(token: string): Promise<Draft | undefined> {
+  const d = await tx<Draft>("readonly", (s) => s.get(token));
+  if (d && Date.now() - (d.savedAt || 0) > MAX_AGE) { await clearDraft(token); return undefined; }
+  return d;
+}
+/** Apaga rascunhos velhos de qualquer link (chamado ao abrir a página). */
+export const purgeOldDrafts = () => tx("readwrite", (s) => {
+  const req = s.openCursor();
+  req.onsuccess = () => { const c = req.result; if (!c) return; const v = c.value as Draft; if (Date.now() - (v?.savedAt || 0) > MAX_AGE) c.delete(); c.continue(); };
+});
 export const saveDraft = (token: string, d: Draft) => tx("readwrite", (s) => { s.put(d, token); });
 export const clearDraft = (token: string) => tx("readwrite", (s) => { s.delete(token); });

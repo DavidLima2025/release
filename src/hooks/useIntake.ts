@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { INTEL_BUCKET, supabase } from "../supabase";
 import type { AppData } from "./useAppData";
 import type { Author } from "../lib/domain";
+import { files as fileStore, SIGN_SECONDS } from "../lib/files";
 
 /** Cadastro externo: links que outro policial usa para enviar alvos, e a caixa de recebidos. */
 
@@ -61,7 +62,7 @@ export function useIntake(data: AppData, notify: Notify, enabled = true) {
     setSubmissions(subs);
     const paths = subs.filter((x) => x.status === "Pendente").flatMap((x) => x.files.map((f) => f.path));
     if (paths.length) {
-      const { data: signed } = await supabase.storage.from(INTEL_BUCKET).createSignedUrls(paths, 3600);
+      const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(paths, SIGN_SECONDS);
       const map: Record<string, string> = {};
       (signed || []).forEach((x: any) => { if (x.signedUrl && x.path) map[x.path] = x.signedUrl; });
       setUrls(map);
@@ -154,7 +155,7 @@ export function useIntake(data: AppData, notify: Notify, enabled = true) {
       status: "Recusado", review_note: note || null, reviewed_by: data.currentUser?.id || null, reviewed_at: new Date().toISOString(),
     }).eq("id", sub.id);
     if (error) { notify("Erro ao recusar.", "error"); return false; }
-    if (sub.files.length) await supabase.storage.from(INTEL_BUCKET).remove(sub.files.map((f) => f.path));
+    if (sub.files.length) await fileStore.from(INTEL_BUCKET).remove(sub.files.map((f) => f.path));
     await data.addAudit("Cadastro externo recusado", `Recusou o alvo ${sub.payload.name} enviado por ${sub.submitter.name}${note ? ` (${note})` : ""}.`);
     notify("Envio recusado (fotos apagadas).");
     load();

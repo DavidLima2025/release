@@ -7,6 +7,7 @@ import { Badge } from "../components/ui/badge";
 import { AuditLog, matchesText } from "../lib/domain";
 import { addDays, formatDateTimeBR } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
+import { SecurityPanel } from "../components/SecurityPanel";
 
 const SECURITY = /falha|bloquead|senha/i;
 const USER_ADMIN = /usu[aá]rio/i;
@@ -21,7 +22,8 @@ function category(action: string) {
 }
 
 function toCsv(rows: AuditLog[]) {
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Texto que começa com = + - @ vira fórmula no Excel: prefixa com apóstrofo (nomes vêm até de cadastros externos).
+  const esc = (v: unknown) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
   const header = ["Data/hora", "Usuário", "Perfil", "Categoria", "Ação", "Detalhes"];
   const lines = rows.map((r) => [formatDateTimeBR(r.created_at), r.user_name, r.user_role, category(r.action), r.action, r.details].map(esc).join(";"));
   return "﻿" + [header.map(esc).join(";"), ...lines].join("\r\n");
@@ -68,6 +70,7 @@ export function AuditView({ data }: { data: AppData }) {
 
   return (
     <div className="space-y-6">
+      <SecurityPanel data={data} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map(({ label, value, icon: Icon }) => (
           <div key={label} className="pm-panel p-4">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, Copy, Edit3, KeyRound, Lock, Mail, Phone, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { Building2, Copy, Edit3, KeyRound, Lock, Mail, Phone, RefreshCw, Search, ShieldCheck, Smartphone, LogOut, Trash2, UserPlus, Users } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, EmptyState, SectionHeader } from "../components/ui/card";
 import { Field, Input, Select } from "../components/ui/input";
@@ -153,6 +153,8 @@ export function UsersView({ data }: { data: AppData }) {
                     <div className="flex shrink-0 flex-wrap gap-2">
                       <Button size="sm" onClick={() => startEdit(user)}><Edit3 />Editar</Button>
                       {!isSelf(user) && <Button size="sm" onClick={() => openReset(user)}><KeyRound />Senha</Button>}
+                      {!isSelf(user) && <Button size="sm" title="Derruba as sessões abertas deste usuário" onClick={() => { if (window.confirm(`Encerrar todas as sessões de ${user.warName || user.name}? Ele precisará entrar de novo.`)) data.adminEndSessions(user); }}><LogOut />Sessões</Button>}
+                      {!isSelf(user) && <Button size="sm" title="Para quando o usuário perdeu ou trocou o celular do autenticador" onClick={() => { if (window.confirm(`Redefinir a verificação em duas etapas de ${user.warName || user.name}? No próximo acesso ele cadastra o celular de novo.`)) data.adminResetTotp(user); }}><Smartphone />2 etapas</Button>}
                       {!isMain(user) && !isSelf(user) && <Button size="sm" onClick={() => data.toggleUserStatus(user)}>{user.status === "Ativo" ? "Inativar" : "Ativar"}</Button>}
                       {!isMain(user) && !isSelf(user) && <Button size="sm" variant="danger" title="Excluir" onClick={() => data.deleteUser(user)}><Trash2 /></Button>}
                     </div>

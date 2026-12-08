@@ -41,6 +41,8 @@ export type ReportInput = {
 
 export type ReportModel = {
   institution: string[];
+  /** Quem gerou o arquivo (marca em todas as páginas). */
+  generatedBy?: string;
   title: string;
   subtitle: string;
   code: string;
@@ -257,6 +259,7 @@ export function buildReport(input: ReportInput): ReportModel {
     year: String(today.getFullYear()),
     dateLong: dateLong(today),
     authors: team.length ? team : [input.generatedBy],
+    generatedBy: input.generatedBy,
     nature: `Relatório de inteligência ${inv.code ? `(${inv.code}) ` : ""}elaborado pela Seção de Inteligência${inv.destination ? `, com difusão para ${inv.destination.replace(/\.$/, "")}` : ""}.`,
     sections,
     references,

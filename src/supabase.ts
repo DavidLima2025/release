@@ -12,6 +12,9 @@ let sessionToken = "";
 export function setSessionToken(token: string) {
   sessionToken = token || "";
 }
+export const getSessionToken = () => sessionToken;
+export const SUPABASE_URL = url;
+export const SUPABASE_ANON_KEY = anonKey;
 
 const fetchWithSession: typeof fetch = (input, init = {}) => {
   if (!sessionToken) return fetch(input, init);

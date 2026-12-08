@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { useState } from "react";
 import {
-  Activity, CalendarDays, Map as MapIcon, Network, ChevronsLeft, ChevronsRight, FolderLock, FolderOpen, GitBranch, KeyRound, LayoutDashboard, ListChecks,
+  Activity, CalendarDays, Map as MapIcon, Network, ChevronsLeft, ChevronsRight, FolderLock, FolderOpen, GitBranch, KeyRound, ShieldCheck, LayoutDashboard, ListChecks,
   LogOut, Menu, MonitorPlay, ScanFace, ScanText, Users, X,
 } from "lucide-react";
 import { Brand, PmFooterRule, PmmgShield } from "../components/Brand";
@@ -18,6 +18,7 @@ type Props = {
   onOpenTv: () => void;
   onImportBo: () => void;
   onChangePassword: () => void;
+  onSecurity: () => void;
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
@@ -30,7 +31,7 @@ function readCollapsed() {
   try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
 }
 
-export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePassword, title, subtitle, actions, children }: Props) {
+export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePassword, onSecurity, title, subtitle, actions, children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const { permissions, currentUser } = data;
@@ -97,6 +98,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
         <div className="flex flex-col items-center gap-1">
           <div className="grid h-10 w-10 place-items-center rounded-sm bg-pm-gold font-black text-pm-black" title={`${currentUser?.warName} · ${currentUser?.role}`}>{initials}</div>
           <button type="button" title="Alterar minha senha" onClick={onChangePassword} className={iconBtn}><KeyRound className="h-4 w-4" /></button>
+          <button type="button" title="Segurança: sessões e verificação em duas etapas" onClick={onSecurity} className={iconBtn}><ShieldCheck className="h-4 w-4" /></button>
           <button type="button" title="Sair" onClick={() => data.logout()} className={iconBtn}><LogOut className="h-4 w-4" /></button>
         </div>
       ) : (
@@ -107,6 +109,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
             <p className="truncate text-[11px] uppercase tracking-wider text-pm-gold-light">{currentUser?.role}</p>
           </div>
           <button type="button" title="Alterar minha senha" onClick={() => { onChangePassword(); setMenuOpen(false); }} className={iconBtn}><KeyRound className="h-4 w-4" /></button>
+          <button type="button" title="Segurança: sessões e verificação em duas etapas" onClick={() => { onSecurity(); setMenuOpen(false); }} className={iconBtn}><ShieldCheck className="h-4 w-4" /></button>
           <button type="button" title="Sair" onClick={() => data.logout()} className={iconBtn}><LogOut className="h-4 w-4" /></button>
         </div>
       )}
