@@ -1,0 +1,139 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ExternalLink, Loader2, Search, ShieldAlert, Star } from "lucide-react";
+import { Card, CardContent } from "../components/ui/card";
+import { Input, Select } from "../components/ui/input";
+
+/** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
+type Link = { l?: string; u: string; uf?: string };
+type Fonte = { n: string; c: string; d?: string; i?: string[]; o?: string[]; t?: string; k: Link[] };
+type Dados = { meta: { commit: string; data: string; total: number; input: Record<string, string>; output: Record<string, string> }; fontes: Fonte[] };
+
+const FAV_KEY = "si6_osint_favoritas";
+const lerFav = (): string[] => { try { return JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch { return []; } };
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+/** Nomes curtos do que o analista tem em mãos. */
+const TEM: Record<string, string> = {
+  cpf: "CPF", cnpj: "CNPJ", nome: "Nome", razao_social: "Razão social", placa: "Placa", chassi: "Chassi", renavam: "Renavam", imei: "IMEI",
+  telefone: "Telefone", email: "E-mail", dominio: "Domínio", ip: "IP", cep: "CEP", endereco: "Endereço", numero_processo: "Nº processo",
+  oab: "OAB", registro_profissional: "Registro profissional", titulo_eleitor: "Título de eleitor", municipio: "Município", coordenadas: "Coordenadas",
+};
+
+export function OsintView() {
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+  const [tem, setTem] = useState("");
+  const [soFav, setSoFav] = useState(false);
+  const [fav, setFav] = useState<string[]>(lerFav);
+  const [limite, setLimite] = useState(60);
+
+  useEffect(() => { import("../data/osint-brazuca.json").then((m) => setDados((m as any).default as Dados)); }, []);
+  useEffect(() => { setLimite(60); }, [q, cat, tem, soFav]);
+
+  const cats = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const f of dados?.fontes || []) n.set(f.c, (n.get(f.c) || 0) + 1);
+    return [...n].sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [dados]);
+  const tems = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const f of dados?.fontes || []) for (const i of f.i || []) n.set(i, (n.get(i) || 0) + 1);
+    return [...n].filter(([k]) => TEM[k]).sort((a, b) => b[1] - a[1]);
+  }, [dados]);
+
+  const lista = useMemo(() => {
+    const termos = norm(q).split(/\s+/).filter(Boolean);
+    return (dados?.fontes || []).filter((f) => {
+      if (cat && f.c !== cat) return false;
+      if (tem && !(f.i || []).includes(tem)) return false;
+      if (soFav && !fav.includes(f.n)) return false;
+      if (!termos.length) return true;
+      const txt = norm(`${f.n} ${f.c} ${f.d || ""} ${f.k.map((l) => `${l.l || ""} ${l.u}`).join(" ")}`);
+      return termos.every((t) => txt.includes(t));
+    });
+  }, [dados, q, cat, tem, soFav, fav]);
+
+  const toggleFav = (n: string) => setFav((l) => {
+    const next = l.includes(n) ? l.filter((x) => x !== n) : [...l, n];
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(next)); } catch { /* sem armazenamento */ }
+    return next;
+  });
+
+  if (!dados) return <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando fontes…</div>;
+  const outLabel = (o: string) => dados.meta.output[o] || o.replace(/_/g, " ");
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
+
+      <div className="flex gap-2 rounded-sm border border-[#C0201A]/30 bg-[#C0201A]/5 p-3 text-xs text-pm-ink">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#C0201A]" />
+        <p>Os sites abrem em outra aba e <b>registram o seu acesso</b> (IP, horário, o que foi buscado). Para alvo sensível, consulte de um ambiente não atribuível. Anote data, hora e link de cada achado e salve print — dado aberto também precisa de cadeia de custódia. Fonte aberta é indício: confirme nos sistemas oficiais antes de usar em relatório.</p>
+      </div>
+
+      <Card><CardContent className="space-y-3 p-3">
+        <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" />
+          <Input className="pl-9" placeholder="Pesquisar fonte (ex.: placa, TJMG, mandado, embarcação…)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="flex flex-wrap gap-2">
+          <Select className="h-9 max-w-full flex-1 text-sm" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">Todas as categorias ({dados.fontes.length})</option>
+            {cats.map(([c, n]) => <option key={c} value={c}>{c} ({n})</option>)}
+          </Select>
+          <button type="button" onClick={() => setSoFav((v) => !v)} className={`inline-flex h-9 items-center gap-1 rounded-sm border px-3 text-xs font-bold ${soFav ? "border-pm-gold-dark bg-pm-gold-light/40" : "border-pm-line bg-white"}`}>
+            <Star className={`h-4 w-4 ${soFav ? "fill-pm-gold-dark text-pm-gold-dark" : ""}`} />Favoritas ({fav.length})
+          </button>
+        </div>
+        <div>
+          <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-pm-muted">O que você tem em mãos</p>
+          <div className="flex flex-wrap gap-1.5">
+            <Chip on={!tem} onClick={() => setTem("")}>Qualquer</Chip>
+            {tems.map(([k, n]) => <Chip key={k} on={tem === k} onClick={() => setTem(tem === k ? "" : k)}>{TEM[k]} <span className="opacity-60">{n}</span></Chip>)}
+          </div>
+        </div>
+      </CardContent></Card>
+
+      <p className="text-xs text-pm-muted">{lista.length} fonte(s)</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {lista.slice(0, limite).map((f) => (
+          <Card key={`${f.c}/${f.n}`}><CardContent className="space-y-2 p-3">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-pm-gold-dark">{f.c}</p>
+                <h3 className="font-bold leading-tight [overflow-wrap:anywhere]">{f.n}</h3>
+              </div>
+              <button type="button" title={fav.includes(f.n) ? "Tirar das favoritas" : "Marcar como favorita"} onClick={() => toggleFav(f.n)} className="rounded-sm p-1 hover:bg-pm-line/40">
+                <Star className={`h-4 w-4 ${fav.includes(f.n) ? "fill-pm-gold-dark text-pm-gold-dark" : "text-pm-muted"}`} />
+              </button>
+            </div>
+            {f.d && <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">{f.d}</p>}
+            {(f.i?.length || f.o?.length) ? (
+              <p className="text-[11px] leading-snug">
+                {f.i?.length ? <><b>Entra:</b> {f.i.map((i) => TEM[i] || i).join(", ")} </> : null}
+                {f.o?.length ? <><b>Sai:</b> {f.o.slice(0, 4).map(outLabel).join(", ")}</> : null}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-1.5">
+              {f.k.slice(0, 8).map((l, i) => (
+                <a key={i} href={l.u} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer"
+                  className="inline-flex max-w-full items-center gap-1 rounded-sm border border-pm-line bg-white px-2 py-1 text-[11px] font-semibold hover:border-pm-gold-dark">
+                  <ExternalLink className="h-3 w-3 shrink-0" /><span className="truncate">{l.uf ? `${l.uf} · ` : ""}{l.l || host(l.u)}</span>
+                </a>
+              ))}
+              {f.k.length > 8 && <span className="self-center text-[11px] text-pm-muted">+{f.k.length - 8} links (pesquise pela UF)</span>}
+            </div>
+          </CardContent></Card>
+        ))}
+      </div>
+      {lista.length > limite && <div className="flex justify-center"><button type="button" onClick={() => setLimite((n) => n + 60)} className="rounded-sm border border-pm-line bg-white px-4 py-2 text-sm font-bold">Mostrar mais ({lista.length - limite})</button></div>}
+
+      <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">
+        Lista do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
+      </p>
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" onClick={onClick} className={`rounded-sm border px-2 py-1 text-xs font-bold ${on ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{children}</button>;
+}
