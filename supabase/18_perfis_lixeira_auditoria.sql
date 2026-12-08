@@ -166,25 +166,25 @@ end $$;
 -- ---------- Alertas de segurança (painel do administrador) ----------
 create or replace function public.security_alerts()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare u public.app_users := public.request_session_user(); out jsonb := '[]'::jsonb; r record;
+declare u public.app_users := public.request_session_user(); v_out jsonb := '[]'::jsonb; r record;
 begin
   if not public.is_admin(u) then return '[]'::jsonb; end if;
   for r in select coalesce(ip, '?') ip, count(*) n from public.audit_logs
            where action in ('Falha de login', 'Login bloqueado') and created_at > now() - interval '1 hour' group by 1 having count(*) >= 8 loop
-    out := out || jsonb_build_object('level', 'alto', 'text', format('%s falhas de login na última hora vindas de %s.', r.n, r.ip));
+    v_out := v_out || jsonb_build_object('level', 'alto', 'text', format('%s falhas de login na última hora vindas de %s.', r.n, r.ip));
   end loop;
   for r in select coalesce(deleted_by_name, '?') who, count(*) n from public.trash
            where deleted_at > now() - interval '30 minutes' group by 1 having count(*) >= 20 loop
-    out := out || jsonb_build_object('level', 'alto', 'text', format('%s apagou %s itens nos últimos 30 min.', r.who, r.n));
+    v_out := v_out || jsonb_build_object('level', 'alto', 'text', format('%s apagou %s itens nos últimos 30 min.', r.who, r.n));
   end loop;
   for r in select coalesce(user_name, '?') who, sum(n) n from public.file_access_log
            where created_at > now() - interval '30 minutes' and action = 'link de leitura' group by 1 having sum(n) >= 2000 loop
-    out := out || jsonb_build_object('level', 'medio', 'text', format('%s abriu %s arquivos nos últimos 30 min (possível download em massa).', r.who, r.n));
+    v_out := v_out || jsonb_build_object('level', 'medio', 'text', format('%s abriu %s arquivos nos últimos 30 min (possível download em massa).', r.who, r.n));
   end loop;
   for r in select count(*) n from public.file_access_log where created_at > now() - interval '1 hour' and user_id is null having count(*) >= 60 loop
-    out := out || jsonb_build_object('level', 'medio', 'text', format('%s envios pelo link externo na última hora.', r.n));
+    v_out := v_out || jsonb_build_object('level', 'medio', 'text', format('%s envios pelo link externo na última hora.', r.n));
   end loop;
-  return out;
+  return v_out;
 end $$;
 grant execute on function public.security_alerts() to anon, authenticated;
 
@@ -192,18 +192,18 @@ grant execute on function public.security_alerts() to anon, authenticated;
 -- os arquivos a apagar do armazenamento (a tela pede à função "arquivos").
 create or replace function public.trash_purge(p_days int default 90)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare u public.app_users := public.request_session_user(); out jsonb; n int;
+declare u public.app_users := public.request_session_user(); v_out jsonb; n int;
 begin
   if not public.is_admin(u) then raise exception 'Somente o administrador esvazia a lixeira.' using errcode = '42501'; end if;
   select coalesce(jsonb_agg(jsonb_build_object('bucket', case table_name
            when 'demand_attachments' then 'demand-files' when 'investigation_items' then 'investigation-files' else 'intelligence-files' end,
            'path', data ->> 'file_path')), '[]'::jsonb)
-    into out from public.trash
+    into v_out from public.trash
    where restored_at is null and deleted_at < now() - make_interval(days => greatest(p_days, 0))
      and coalesce(data ->> 'file_path', '') <> '' and data ->> 'file_path' !~ '^https?://';
   delete from public.trash where restored_at is null and deleted_at < now() - make_interval(days => greatest(p_days, 0));
   get diagnostics n = row_count;
   perform public.write_audit(u, 'Lixeira esvaziada', format('Apagou de vez %s item(ns) com mais de %s dias na lixeira.', n, p_days));
-  return jsonb_build_object('purged', n, 'files', out);
+  return jsonb_build_object('purged', n, 'files', v_out);
 end $$;
 grant execute on function public.trash_purge(int) to anon, authenticated;
