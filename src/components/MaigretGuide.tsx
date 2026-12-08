@@ -14,14 +14,16 @@ export function MaigretGuide() {
   const [todos, setTodos] = useState(false);
   const [br, setBr] = useState(false);
   const [html, setHtml] = useState(true);
+  const [lento, setLento] = useState(false);
+  const [dicas, setDicas] = useState(false);
   const [copiado, setCopiado] = useState("");
 
   const nomes = limpa(usuarios);
   const comando = useMemo(() => {
     const base = modo === "exe" ? "maigret_standalone.exe" : "maigret";
     const alvo = nomes.length ? nomes.join(" ") : "USUARIO";
-    return [base, alvo, "--pdf", html && "--html", todos && "-a", br && "--tags br", "-fo relatorios"].filter(Boolean).join(" ");
-  }, [modo, nomes, todos, br, html]);
+    return [base, alvo, "--pdf", html && "--html", todos && "-a", br && "--tags br", lento && "--timeout 60 --retries 2 -n 20", "-fo relatorios"].filter(Boolean).join(" ");
+  }, [modo, nomes, todos, br, html, lento]);
 
   const copiar = async (txt: string) => {
     try { await navigator.clipboard.writeText(txt); setCopiado(txt); setTimeout(() => setCopiado(""), 1800); } catch { /* sem área de transferência */ }
@@ -82,6 +84,7 @@ export function MaigretGuide() {
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={html} onChange={(e) => setHtml(e.target.checked)} />HTML (com links clicáveis)</label>
                 <label className="flex items-center gap-1.5" title="Por padrão verifica os 500 sites mais acessados; com esta opção, todos (bem mais demorado)"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />Todos os sites (lento)</label>
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={br} onChange={(e) => setBr(e.target.checked)} />Só sites brasileiros</label>
+                <label className="flex items-center gap-1.5" title="Para redes que bloqueiam: dá mais tempo, tenta de novo e reduz o ritmo (menos 403, mais lento)"><input type="checkbox" checked={lento} onChange={(e) => setLento(e.target.checked)} />Rede bloqueando (403)</label>
               </div>
               <Cmd c={comando} />
             </Passo>
@@ -92,6 +95,21 @@ export function MaigretGuide() {
               <p className="text-xs text-pm-muted">Abra cada perfil achado antes de usar: apelido igual não quer dizer mesma pessoa. Confirmado, guarde o PDF junto da investigação e registre data e hora da busca.</p>
             </Passo>
           </ol>
+
+          <div className="rounded-sm border border-pm-line">
+            <button type="button" onClick={() => setDicas((v) => !v)} className="flex w-full items-center gap-2 p-2 text-left text-sm font-semibold">
+              <ChevronDown className={`h-4 w-4 shrink-0 transition ${dicas ? "rotate-180" : ""}`} />Problemas comuns
+            </button>
+            {dicas && (
+              <div className="space-y-2 border-t border-pm-line p-2 text-xs text-pm-muted">
+                <p><b className="text-pm-ink">Muitos sites falham ou dão 403.</b> É bloqueio dos sites, não erro do Maigret. O resultado muda conforme a conexão: <b>internet do celular (4G/5G) costuma render mais</b> que Wi-Fi, e rede de empresa/servidor é a pior. Marque “Rede bloqueando (403)” acima e, se vier vazio, teste de outra rede antes de concluir que a conta não existe.</p>
+                <p><b className="text-pm-ink">“command not found” / “não é reconhecido”.</b> Só no modo Python. Rode <code>python -m maigret USUARIO --pdf</code> no lugar de <code>maigret</code>, ou reabra o terminal depois de instalar.</p>
+                <p><b className="text-pm-ink">PDF dá erro no Linux/Mac.</b> Falta a biblioteca de gráficos. Debian/Ubuntu: <code>apt install libpango-1.0-0 libpangoft2-1.0-0</code>. Mac: <code>brew install pango</code>. No Windows não precisa.</p>
+                <p><b className="text-pm-ink">HTML sem formatação.</b> Abra o arquivo pelo caminho do próprio arquivo (clicando nele), não por uma pré-visualização.</p>
+                <p><b className="text-pm-ink">Base de sites.</b> O Maigret atualiza a lista sozinho uma vez por dia; para forçar agora, acrescente <code>--force-update</code>.</p>
+              </div>
+            )}
+          </div>
 
           <div className="flex gap-2 rounded-sm border border-pm-line bg-white p-2 text-[11px] text-pm-muted">
             <Terminal className="mt-0.5 h-4 w-4 shrink-0" />
