@@ -25,6 +25,11 @@ jobs:
         run: |
           V=$(npm view vite@7 version --json | node -e 'let a=JSON.parse(require("fs").readFileSync(0));a=[].concat(a);console.log(a[a.length-1])')
           npm pkg set devDependencies.vite="$V"
+          P=$(npm view postcss@8 version --json | node -e 'let a=JSON.parse(require("fs").readFileSync(0));a=[].concat(a);console.log(a[a.length-1])')
+          npm pkg set devDependencies.postcss="$P"
+          I=$(npm view image-size version)
+          echo "IMAGESIZE=$I"
+          npm pkg set overrides.image-size="$I"
           npm install --package-lock-only --ignore-scripts --no-fund
       - name: Auditoria
         run: |
