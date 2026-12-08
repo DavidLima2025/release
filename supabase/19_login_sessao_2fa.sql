@@ -205,19 +205,19 @@ end $$;
 -- ---------- Segundo fator (TOTP, compatível com Google Authenticator / Microsoft Authenticator) ----------
 create or replace function public.base32_encode(b bytea)
 returns text language plpgsql immutable as $$
-declare alphabet constant text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; bits text := ''; out text := ''; i int;
+declare alphabet constant text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; bits text := ''; v_out text := ''; i int;
 begin
   for i in 0..length(b) - 1 loop bits := bits || get_byte(b, i)::bit(8)::text; end loop;
   while length(bits) % 5 <> 0 loop bits := bits || '0'; end loop;
   for i in 0..length(bits) / 5 - 1 loop
-    out := out || substr(alphabet, substring(bits from i * 5 + 1 for 5)::bit(5)::int + 1, 1);
+    v_out := v_out || substr(alphabet, substring(bits from i * 5 + 1 for 5)::bit(5)::int + 1, 1);
   end loop;
-  return out;
+  return v_out;
 end $$;
 
 create or replace function public.base32_decode(s text)
 returns bytea language plpgsql immutable as $$
-declare alphabet constant text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; bits text := ''; out bytea := ''::bytea; i int; v int;
+declare alphabet constant text := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; bits text := ''; v_out bytea := ''::bytea; i int; v int;
 begin
   s := upper(regexp_replace(coalesce(s, ''), '[^A-Za-z2-7]', '', 'g'));
   for i in 1..length(s) loop
@@ -225,9 +225,9 @@ begin
     bits := bits || v::bit(5)::text;
   end loop;
   for i in 0..length(bits) / 8 - 1 loop
-    out := out || decode(lpad(to_hex(substring(bits from i * 8 + 1 for 8)::bit(8)::int), 2, '0'), 'hex');
+    v_out := v_out || decode(lpad(to_hex(substring(bits from i * 8 + 1 for 8)::bit(8)::int), 2, '0'), 'hex');
   end loop;
-  return out;
+  return v_out;
 end $$;
 
 create or replace function public.totp_code(p_secret text, p_step bigint)
