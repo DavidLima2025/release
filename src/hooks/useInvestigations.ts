@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INVESTIGATION_BUCKET, supabase } from "../supabase";
 import { safeFileName, Author } from "../lib/domain";
-import {
+import { nucleusChief,
   BoardLayout, Investigation, InvestigationItem, InvestigationLink, InvestigationTarget, StageKey, STAGES,
   normalizeInvestigation, normalizeItem, normalizeLink, normalizeTarget, slug, stageIndex, newId,
 } from "../lib/investigation";
@@ -314,6 +314,13 @@ export function useInvestigations(data: AppData, notify: Notify) {
     }
     const structural = ["role", "parentId", "cluster", "area", "grade"].some((k) => k in values);
     const v = { ...values };
+    // Entrou num núcleo com comandante: passa a ser subordinado a ele (a não ser que o chefe dele já esteja dentro do mesmo núcleo).
+    if ("cluster" in values && !("parentId" in values) && values.cluster) {
+      const inv = investigations.find((i) => i.id === current.investigationId);
+      const chief = inv ? nucleusChief(inv, { id: current.id, cluster: values.cluster }) : "";
+      const boss = targets.find((t) => t.id === current.parentId);
+      if (chief && current.parentId !== chief && !(boss && boss.cluster === values.cluster)) v.parentId = chief;
+    }
     if (structural && !("history" in values)) { const h = logChanges(current, values); if (h) v.history = h; }
     if (structural && opts.undo !== false) pushUndo({ label: `${tName(target.id)}`, targets: [current] });
     setTargets((list) => list.map((t) => (t.id === target.id ? { ...t, ...v } : t)));
