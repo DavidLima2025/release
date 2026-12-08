@@ -67,24 +67,11 @@ export function OsintView() {
     <div className="space-y-4">
       <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas federais e de Minas Gerais, organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
 
-      <Card><CardContent className="space-y-2 p-3">
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-pm-gold-dark" />
-          <div className="min-w-0 flex-1">
-            <p className="font-bold">Preservar prova antes que apaguem</p>
-            <p className="text-xs text-pm-muted">Achou algo em fonte aberta (post, página, conversa)? Congele com valor de prova antes do alvo apagar. Duas vias:</p>
-          </div>
-        </div>
-        <div className="grid gap-2 md:grid-cols-2">
-          <div className="rounded-sm border border-pm-line p-2">
-            <p className="text-sm font-bold">Ata notarial (cartório)</p>
-            <p className="mt-0.5 text-xs text-pm-muted">Fé pública de verdade, feita por tabelião. Mais lento e com custo de cartório. É a via oficial.</p>
-          </div>
-          <div className="rounded-sm border border-pm-line p-2">
-            <p className="text-sm font-bold">Verifact <span className="font-normal text-pm-muted">· pago, por sessão</span></p>
-            <p className="mt-0.5 text-xs text-pm-muted">Captura site, rede social ou WhatsApp e gera PDF com metadados, vídeo da navegação e hash SHA-256 com carimbo ICP-Brasil. Aceitação jurídica alegada pelo próprio fornecedor.</p>
-            <a href="https://www.verifact.com.br/" target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="mt-1.5 inline-flex items-center gap-1 rounded-sm border border-pm-line bg-white px-2 py-1 text-[11px] font-bold hover:border-pm-gold-dark"><ExternalLink className="h-3 w-3" />verifact.com.br</a>
-          </div>
+      <Card><CardContent className="flex items-start gap-2 p-3">
+        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-pm-gold-dark" />
+        <div className="min-w-0 flex-1">
+          <p className="font-bold">Preservar prova antes que apaguem</p>
+          <p className="text-xs text-pm-muted">Achou algo em fonte aberta (post, página, conversa) que pode sumir? Para valor de prova, a via oficial é a <b>ata notarial</b> em cartório, feita por tabelião — tem fé pública. Enquanto isso, salve print com data e hora e anote o link.</p>
         </div>
       </CardContent></Card>
 
