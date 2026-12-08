@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, Loader2, Search, ShieldAlert, Star } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
+import { MaigretGuide } from "../components/MaigretGuide";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
@@ -71,6 +72,8 @@ export function OsintView() {
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#C0201A]" />
         <p>Os sites abrem em outra aba e <b>registram o seu acesso</b> (IP, horário, o que foi buscado). Para alvo sensível, consulte de um ambiente não atribuível. Anote data, hora e link de cada achado e salve print — dado aberto também precisa de cadeia de custódia. Fonte aberta é indício: confirme nos sistemas oficiais antes de usar em relatório.</p>
       </div>
+
+      <MaigretGuide />
 
       <Card><CardContent className="space-y-3 p-3">
         <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" />
