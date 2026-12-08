@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, Loader2, Search, ShieldAlert, Star } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
-import { MaigretGuide } from "../components/MaigretGuide";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
@@ -66,14 +65,12 @@ export function OsintView() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
+      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas federais e de Minas Gerais, organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
 
       <div className="flex gap-2 rounded-sm border border-[#C0201A]/30 bg-[#C0201A]/5 p-3 text-xs text-pm-ink">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#C0201A]" />
         <p>Os sites abrem em outra aba e <b>registram o seu acesso</b> (IP, horário, o que foi buscado). Para alvo sensível, consulte de um ambiente não atribuível. Anote data, hora e link de cada achado e salve print — dado aberto também precisa de cadeia de custódia. Fonte aberta é indício: confirme nos sistemas oficiais antes de usar em relatório.</p>
       </div>
-
-      <MaigretGuide />
 
       <Card><CardContent className="space-y-3 p-3">
         <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" />
@@ -131,7 +128,7 @@ export function OsintView() {
       {lista.length > limite && <div className="flex justify-center"><button type="button" onClick={() => setLimite((n) => n + 60)} className="rounded-sm border border-pm-line bg-white px-4 py-2 text-sm font-bold">Mostrar mais ({lista.length - limite})</button></div>}
 
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">
-        Lista do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
+        Lista do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}. Mantidas apenas as fontes federais e de Minas Gerais. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
       </p>
     </div>
   );
