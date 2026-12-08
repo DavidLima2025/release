@@ -1,0 +1,29 @@
+name: Gerar lockfile
+on:
+  push:
+    branches: [lockfile-gen]
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          echo "vite7=$(npm view vite@7 version | tail -1 | awk '{print $NF}' | tr -d \"\')"
+          npm view vite@7 version | tail -3
+          npm view pdfjs-dist@5 version | tail -2
+          npm view @supabase/supabase-js version
+          npm view react version
+          npm view onnxruntime-web version
+          npm view @vladmandic/face-api version
+      - run: npm install --package-lock-only --ignore-scripts --no-fund
+      - run: npm audit --json > audit.json || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock
+          path: |
+            package-lock.json
+            audit.json
