@@ -381,24 +381,48 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
   }
   for (const b of bundles.values()) { const p = cardBox(b.pid); routeBundle(p.cx, p.g, b.tg, b.kids, b.pid); }
   for (const [pid, items] of freeItems) freeTree(pid, items);
+  /** Descida da base de um cartão até a altura yL: se houver cartão embaixo, sai pelo vão entre as fileiras e desce pelo corredor ao lado. */
+  const allCards = () => [...groups.values()].flatMap((g) => g.cards.map((c) => ({ id: c.targetId, x: g.x + c.x, y: g.y + c.y })));
+  const leg = (x0: number, y0: number, yL: number, id: string, i: number) => {
+    const cards = allCards().filter((o) => o.id !== id);
+    const pts = [{ x: x0, y: y0 }]; let x = x0; let y = y0;
+    for (let k = 0; k < 6; k++) {
+      const blk = cards.filter((o) => x > o.x - 3 && x < o.x + CARD_W + 3 && o.y + CARD_H > y + 1 && o.y < yL).sort((p, q) => p.y - q.y);
+      if (!blk.length) break;
+      const o = blk[0];
+      const ym = Math.max(y + 3, o.y - 6 + ((i % 3) - 1) * 2);
+      x = (x - o.x < o.x + CARD_W - x ? o.x - 6 : o.x + CARD_W + 6) + ((i % 3) - 1) * 3;
+      pts.push({ x: pts[pts.length - 1].x, y: ym }, { x, y: ym }); y = ym;
+    }
+    pts.push({ x, y: yL });
+    return pts;
+  };
+  let legN = 0;
   // Ligações dentro do quadro: faixas embaixo dos cartões.
   for (const g of groups.values()) {
     (inner.get(g.key) || []).forEach((v, i) => {
       const a = cardBox(v.a); const b = cardBox(v.b);
       const ly = g.y + g.lanesTop + 10 + i * LANE;
       const ax = a.cx - 8 + (i % 3) * 8; const bx = b.cx + 8 - (i % 3) * 8;
-      const d = `M${ax},${a.y + CARD_H - 4} V${ly} H${bx} V${b.y + CARD_H - 2 + (v.kind === "chefia" ? 2 : 0)}`;
-      arrows.push({ id: v.id, kind: v.kind, d, label: v.label, lx: (ax + bx) / 2, ly, from: v.a, to: [v.b], ends: v.kind === "chefia" ? [{ x: ax, y: a.y + CARD_H - 4 }] : [{ x: ax, y: a.y + CARD_H - 4 }, { x: bx, y: b.y + CARD_H - 4 }] });
+      // Chefe logo acima do subordinado (mesma coluna, fileira seguinte): seta curta direto de um para o outro.
+      if (v.kind === "chefia" && Math.abs(a.cx - b.cx) < 4 && b.y > a.y + CARD_H && b.y - (a.y + CARD_H) < 40) {
+        arrows.push({ id: v.id, kind: "chefia", d: `M${a.cx},${a.y + CARD_H} V${b.y}`, from: v.a, to: [v.b], ends: [{ x: a.cx, y: a.y + CARD_H }] });
+        return;
+      }
+      const pa = leg(ax, a.y + CARD_H, ly, v.a, i); const pb = leg(bx, b.y + CARD_H, ly, v.b, i).reverse();
+      const d = `M${pa.map((q) => `${q.x},${q.y}`).join(" L")} L${pb.map((q) => `${q.x},${q.y}`).join(" L")}`;
+      arrows.push({ id: v.id, kind: v.kind, d, label: v.label, lx: (pa[pa.length - 1].x + pb[0].x) / 2, ly, from: v.a, to: [v.b], ends: v.kind === "chefia" ? [{ x: ax, y: a.y + CARD_H }] : [{ x: ax, y: a.y + CARD_H }, { x: bx, y: b.y + CARD_H }] });
     });
   }
   // Vínculos entre quadros: linha reta de foto a foto (encosta na borda da foto), rótulo no meio.
   const PH = { x: 18, y: 7, w: 76, h: 92 };
-  /** Ponto onde a reta que sai do centro da foto em direção a (tx,ty) cruza a borda da foto. */
+  /** Ponto onde a reta que sai do centro da foto em direção a (tx,ty) cruza a borda do cartão (nunca passa por cima do nome). */
   const edge = (bx: number, by: number, tx: number, ty: number) => {
     const cx = bx + PH.x + PH.w / 2; const cy = by + PH.y + PH.h / 2;
     const dx = tx - cx; const dy = ty - cy;
     if (!dx && !dy) return { x: cx, y: cy };
-    const k = Math.min(dx ? (PH.w / 2) / Math.abs(dx) : Infinity, dy ? (PH.h / 2) / Math.abs(dy) : Infinity);
+    const half = dy < 0 ? cy - by : by + CARD_H - cy;
+    const k = Math.min(dx ? (CARD_W / 2) / Math.abs(dx) : Infinity, dy ? half / Math.abs(dy) : Infinity);
     return { x: cx + dx * k, y: cy + dy * k };
   };
   const straight = (ida: string, idb: string, kind: "vinculo" | "auto", label: string, id: string) => {
@@ -408,8 +432,8 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
     const stacked = Math.abs(ac.x - bc.x) < 30 && Math.abs(ac.y - bc.y) > CARD_H / 2;
     if (stacked) { ac.x += PH.w / 2 - 12; bc.x += PH.w / 2 - 12; }
     const down = bc.y > ac.y;
-    const p1 = stacked ? { x: ac.x, y: down ? a.y + PH.y + PH.h : a.y + PH.y } : edge(a.x, a.y, bc.x, bc.y);
-    const p2 = stacked ? { x: bc.x, y: down ? b.y + PH.y : b.y + PH.y + PH.h } : edge(b.x, b.y, ac.x, ac.y);
+    const p1 = stacked ? { x: ac.x, y: down ? a.y + CARD_H : a.y } : edge(a.x, a.y, bc.x, bc.y);
+    const p2 = stacked ? { x: bc.x, y: down ? b.y : b.y + CARD_H } : edge(b.x, b.y, ac.x, ac.y);
     // Se a reta passar por cima de outro alvo, vai por baixo dos quadros (não fica ambíguo).
     const others = all.flatMap((g) => g.cards.filter((c) => c.targetId !== ida && c.targetId !== idb).map((c) => ({ x: g.x + c.x, y: g.y + c.y })));
     const steps = Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 6);
@@ -420,13 +444,40 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
     if (blocked) {
       const bot = (id: string, k: { y: number; g: BoardGroup }) => (movedCards.has(id) ? k.y + CARD_H : k.g.y + k.g.h);
       const yL = Math.max(bot(ida, a), bot(idb, b)) + 12 + lane(`lk${rowOf(a.g)}`);
-      const s1 = { x: ac.x, y: a.y + CARD_H - 4 }; const s2 = { x: bc.x, y: b.y + CARD_H - 4 };
-      arrows.push({ id, kind, label, d: `M${s1.x},${s1.y} V${yL} H${s2.x} V${s2.y}`, lx: (s1.x + s2.x) / 2, ly: yL, from: ida, to: [idb], ends: [s1, s2] });
+      // Sai pelo lado da foto (a seta de comando usa o meio) e contorna cartões no caminho.
+      const s1 = { x: ac.x + 14, y: a.y + CARD_H }; const s2 = { x: bc.x + 14, y: b.y + CARD_H };
+      const n = legN++; const pa = leg(s1.x, s1.y, yL, ida, n); const pb = leg(s2.x, s2.y, yL, idb, n).reverse();
+      arrows.push({ id, kind, label, d: `M${[...pa, ...pb].map((q) => `${q.x},${q.y}`).join(" L")}`, lx: (pa[pa.length - 1].x + pb[0].x) / 2, ly: yL, from: ida, to: [idb], ends: [s1, s2] });
       return;
     }
     arrows.push({ id, kind, label, d: `M${p1.x},${p1.y} L${p2.x},${p2.y}`, lx: (p1.x + p2.x) / 2, ly: (p1.y + p2.y) / 2, from: ida, to: [idb], ends: [p1, p2] });
   };
   for (const l of links) if (byId.has(l.fromTarget) && byId.has(l.toTarget) && !sameBox(l.fromTarget, l.toTarget)) straight(l.fromTarget, l.toTarget, "vinculo", l.relation, `l-${l.id}`);
   autoLinks.forEach((l, i) => { if (byId.has(l.a) && byId.has(l.b) && !sameBox(l.a, l.b)) straight(l.a, l.b, "auto", l.label, `x-${i}`); });
+  // Rótulo de vínculo nunca em cima de um cartão ou do título de um núcleo: desliza pela própria linha até um ponto livre.
+  const boxes = [
+    ...all.flatMap((g) => g.cards.map((c) => ({ x: g.x + c.x - 4, y: g.y + c.y - 4, w: CARD_W + 8, h: CARD_H + 8 }))),
+    ...all.map((g) => ({ x: g.x + 6, y: g.y + 5, w: Math.min(g.w - 16, g.name.length * 8 + 22) + 4, h: 22 })),
+  ];
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const hits = (r: { x: number; y: number; w: number; h: number }, o: { x: number; y: number; w: number; h: number }) => r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y;
+  for (const a of arrows) {
+    if (a.kind === "chefia" || !a.label || a.lx === undefined) continue;
+    const pts: { x: number; y: number }[] = []; let cx = 0; let cy = 0;
+    for (const m of a.d.matchAll(/([MLHV])\s*([-\d.]+)(?:[ ,]([-\d.]+))?/g)) {
+      if (m[1] === "H") cx = +m[2]; else if (m[1] === "V") cy = +m[2]; else { cx = +m[2]; cy = +m[3]; }
+      pts.push({ x: cx, y: cy });
+    }
+    const w = a.label.length * 6.2 + 18; const h = 19;
+    const cands: { x: number; y: number }[] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1]; const q = pts[i]; const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 8));
+      for (let j = 0; j <= n; j++) cands.push({ x: p.x + (q.x - p.x) * (j / n), y: p.y + (q.y - p.y) * (j / n) });
+    }
+    const free = cands.filter((c) => { const r = { x: c.x - w / 2, y: c.y - h / 2, w, h }; return !boxes.some((o) => hits(r, o)) && !placed.some((o) => hits(r, o)); });
+    const best = free.sort((p, q) => Math.hypot(p.x - a.lx!, p.y - a.ly!) - Math.hypot(q.x - a.lx!, q.y - a.ly!))[0];
+    if (best) { a.lx = best.x; a.ly = best.y; }
+    placed.push({ x: a.lx - w / 2, y: a.ly! - h / 2, w, h });
+  }
   return { width, height, groups: [...groups.values()], arrows, groupOf, rows: rows.map((r) => ({ level: r.level, top: r.top, bottom: r.bottom })) };
 }
