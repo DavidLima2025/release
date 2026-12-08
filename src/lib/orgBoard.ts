@@ -358,16 +358,25 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
   const freeParents = new Set<string>();
   for (const t of targets) if (t.parentId && byId.has(t.parentId) && !sameBox(t.parentId, t.id) && (moved(t.parentId) || moved(t.id))) freeParents.add(t.parentId);
   // Um superior que comanda o quadro inteiro: uma seta só, até o quadro.
+  // Regra do núcleo: quem está DENTRO do quadro responde a quem comanda o núcleo — uma seta só, até o quadro
+  // (mesmo com cartões rearrumados lá dentro). Cartão arrastado para FORA do quadro ganha a seta do chefe direto.
+  const inside = (g: BoardGroup, id: string) => {
+    if (!movedCards.has(id)) return true;
+    const c = g.cards.find((k) => k.targetId === id)!;
+    return c.x >= -4 && c.y >= -4 && c.x + CARD_W <= g.w + 4 && c.y + CARD_H <= g.h + 4;
+  };
   for (const g of groups.values()) {
-    const parents = new Set(g.cards.map((c) => byId.get(c.targetId)!.parentId));
-    if (g.cards.length < 2 || parents.size !== 1) continue;
+    const ids = new Set(g.cards.map((c) => c.targetId));
+    const ext = g.cards.filter((c) => !ids.has(byId.get(c.targetId)!.parentId) && inside(g, c.targetId));
+    const parents = new Set(ext.map((c) => byId.get(c.targetId)!.parentId));
+    if (g.cards.length < 2 || ext.length < 1 || parents.size !== 1) continue;
     const pid = [...parents][0];
     if (!pid || !byId.has(pid) || groupOf.get(pid) === g.key) continue;
-    if (g.cards.some((c) => movedCards.has(c.targetId))) continue;
+    const to = ext.map((c) => c.targetId);
     const p = cardBox(pid);
-    if (moved(pid) || movedGroups.has(g.key) || freeParents.has(pid)) addFree(pid, { tid: null, tg: g, id: `g-${g.key}`, to: g.cards.map((c) => c.targetId) });
-    else routeBundle(p.cx, p.g, g, [{ tx: g.x + g.w / 2, ids: g.cards.map((c) => c.targetId), id: `g-${g.key}` }], pid);
-    g.cards.forEach((c) => handled.add(c.targetId));
+    if (moved(pid) || movedGroups.has(g.key) || freeParents.has(pid)) addFree(pid, { tid: null, tg: g, id: `g-${g.key}`, to });
+    else routeBundle(p.cx, p.g, g, [{ tx: g.x + g.w / 2, ids: to, id: `g-${g.key}` }], pid);
+    to.forEach((id) => handled.add(id));
   }
   // Subordinados do mesmo chefe no mesmo quadro saem numa "árvore" só.
   const bundles = new Map<string, { pid: string; tg: BoardGroup; kids: Kid[] }>();

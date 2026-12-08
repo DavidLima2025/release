@@ -158,10 +158,17 @@ export function CompareModal({ open, onClose, data, api, inv, targets, onOpenAut
 }
 
 /** Núcleos do organograma (ex.: "Pessoal do Rio", "Os hackers") com as atividades de cada um. */
-export function GroupsModal({ open, onClose, api, inv, targets }: Base & { open: boolean; onClose: () => void }) {
+export function GroupsModal({ open, onClose, api, inv, targets, data }: Base & { open: boolean; onClose: () => void }) {
   const [list, setList] = useState<(OrgGroup & { orig?: string })[]>([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setList(inv.orgGroups.map((g) => ({ ...g, orig: g.name }))); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sem comandante salvo: sugere o chefe que aparece mais entre os membros (de fora do núcleo).
+  const guessChief = (name: string) => {
+    const members = targets.filter((t) => t.cluster === name);
+    const ids = new Set(members.map((t) => t.id)); const n = new Map<string, number>();
+    for (const t of members) if (t.parentId && !ids.has(t.parentId)) n.set(t.parentId, (n.get(t.parentId) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+  };
+  useEffect(() => { if (open) setList(inv.orgGroups.map((g) => ({ ...g, chiefId: g.chiefId ?? guessChief(g.name), orig: g.name }))); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const upd = (i: number, v: Partial<OrgGroup>) => setList((l) => l.map((g, k) => (k === i ? { ...g, ...v } : g)));
   const count = (name: string) => targets.filter((t) => t.cluster === name).length;
 
@@ -170,7 +177,7 @@ export function GroupsModal({ open, onClose, api, inv, targets }: Base & { open:
     if (names.some((n) => !n)) { window.alert("Dê um nome a cada núcleo."); return; }
     if (new Set(names).size !== names.length) { window.alert("Há núcleos com o mesmo nome."); return; }
     setBusy(true);
-    const clean = list.map((g, i) => ({ name: names[i], activities: g.activities.trim(), color: g.color || GROUP_COLORS[i % GROUP_COLORS.length], ...(g.level !== undefined ? { level: g.level } : {}) }));
+    const clean = list.map((g, i) => ({ name: names[i], activities: g.activities.trim(), color: g.color || GROUP_COLORS[i % GROUP_COLORS.length], ...(g.level !== undefined ? { level: g.level } : {}), ...(g.chiefId ? { chiefId: g.chiefId } : {}) }));
     // Renomeados: leva os alvos junto; apagados: voltam ao núcleo automático.
     const renames = new Map(list.filter((g) => g.orig).map((g) => [g.orig!, g.name.trim().toUpperCase()]));
     for (const t of targets.filter((x) => x.cluster)) {
@@ -178,6 +185,16 @@ export function GroupsModal({ open, onClose, api, inv, targets }: Base & { open:
       if (next !== t.cluster) await api.updateTarget(t, { cluster: next });
     }
     const ok = await api.updateInvestigation(inv, { orgGroups: clean }, "Núcleos salvos.");
+    // Quem está dentro de um núcleo com comandante fica subordinado a ele (chefe de dentro do mesmo núcleo é mantido).
+    const after = (t: InvestigationTarget) => renames.get(t.cluster) ?? (names.includes(t.cluster) ? t.cluster : "");
+    const changes = targets.flatMap((t) => {
+      const cl = after(t); const g = clean.find((x) => x.name === cl);
+      if (!cl || !g?.chiefId || g.chiefId === t.id || t.parentId === g.chiefId) return [];
+      const boss = targets.find((x) => x.id === t.parentId);
+      if (boss && after(boss) === cl) return [];
+      return [{ target: t, role: t.role, parentId: g.chiefId, area: t.area }];
+    });
+    if (ok && changes.length) await api.applyTargets(changes, `comandante de núcleo (${changes.length})`);
     setBusy(false);
     if (ok) onClose();
   }
@@ -185,6 +202,7 @@ export function GroupsModal({ open, onClose, api, inv, targets }: Base & { open:
   return (
     <Modal open={open} onClose={onClose} size="lg" eyebrow="Organograma" title={<span className="inline-flex items-center gap-2"><Layers className="h-5 w-5 text-pm-gold-light" />Núcleos do grupo</span>}>
       <div className="space-y-3 text-sm">
+        <p className="rounded-sm border border-[#C0201A]/30 bg-[#C0201A]/5 p-2 text-xs"><b>Comandado por:</b> quem estiver dentro do núcleo fica subordinado a esse chefe — no organograma sai <b>uma seta só</b>, até o quadro. Para um alvo responder a outro chefe, tire-o do núcleo e escolha o chefe direto dele.</p>
         <p className="text-pm-muted">Sem núcleo próprio, cada alvo cai no núcleo da função (Liderança, Operadores financeiros, Executores…). Crie núcleos para separar como o grupo se organiza de verdade — ex.: <i>"Pessoal do Rio"</i>, <i>"Os meninos (hackers)"</i> — e liste as atividades criminosas de cada um. Depois, arraste os alvos para dentro do quadro ou escolha o núcleo na lista de alvos.</p>
         {list.map((g, i) => (
           <div key={i} className="grid gap-2 rounded-sm border border-pm-line bg-white p-3">
@@ -193,6 +211,9 @@ export function GroupsModal({ open, onClose, api, inv, targets }: Base & { open:
               <div className="flex gap-1">{GROUP_COLORS.map((c) => <button key={c} type="button" title="Cor" onClick={() => upd(i, { color: c })} className={`h-6 w-6 rounded-sm border-2 ${(g.color || GROUP_COLORS[i % GROUP_COLORS.length]) === c ? "border-pm-black" : "border-transparent"}`} style={{ background: c }} />)}</div>
               <select className="h-9 rounded-sm border border-pm-line bg-white px-1 text-xs" title="Linha no organograma" value={g.level ?? ""} onChange={(e) => upd(i, { level: e.target.value === "" ? undefined : Number(e.target.value) })}>
                 <option value="">Linha: pela função</option>{LEVEL_LABELS.map((l, k) => <option key={k} value={k}>Linha {l}</option>)}
+              </select>
+              <select className="h-9 max-w-[230px] rounded-sm border border-pm-line bg-white px-1 text-xs" title="Quem comanda o núcleo: todos os alvos dentro dele ficam subordinados a ele" value={g.chiefId || ""} onChange={(e) => upd(i, { chiefId: e.target.value })}>
+                <option value="">Comandado por: ninguém</option>{targets.map((t) => <option key={t.id} value={t.id}>Comandado por: {tName(data, t)}</option>)}
               </select>
               <Badge>{count(g.name)} alvo(s)</Badge>
               <Button size="icon" variant="ghost" title="Apagar núcleo" onClick={() => setList((l) => l.filter((_, k) => k !== i))}><Trash2 /></Button>

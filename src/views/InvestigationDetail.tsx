@@ -14,7 +14,7 @@ import { RoleSelect } from "../components/RoleTools";
 import { DossieModal } from "../components/DossieModal";
 import { CompareModal, EvidenceModal, GroupTimeline, GroupsModal, HierarchyModal, LinkDropModal, SharedContactsPanel, UnknownModal } from "../components/OrgTools";
 import { autoLinksFor } from "../lib/sharedContacts";
-import { emptyLayout, groupStatus, layoutIsEmpty, type Confidence } from "../lib/investigation";
+import { nucleusChief, emptyLayout, groupStatus, layoutIsEmpty, type Confidence } from "../lib/investigation";
 import { OrgBoard, type BoardPerson } from "../components/OrgBoard";
 import { LEVEL_LABELS, MAX_GRADE, autoGroupOf, autoLevel, groupDropPatch, groupKeyOf, groupNameOfKey, levelOf, roleOfAutoGroup } from "../lib/orgBoard";
 import { redsCount } from "../lib/companions";
@@ -700,7 +700,13 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
                           <div className="flex flex-wrap gap-1"><Input className="h-8 min-w-[180px] flex-1 font-black uppercase" defaultValue={t.label} key={t.label} onClick={(e) => e.stopPropagation()} onBlur={(e) => e.target.value.trim() && e.target.value.toUpperCase() !== t.label && api.updateTarget(t, { label: e.target.value.toUpperCase() })} /><Button size="sm" variant="gold" onClick={(e) => { e.stopPropagation(); setIdentify(t); }}>Identificar no banco</Button></div></div>}
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
                       <Field label="Papel"><RoleSelect className="h-9" value={t.role} onChange={(e) => api.updateTarget(t, { role: e.target.value })} /></Field>
-                      <Field label="Superior"><Select className="h-9" value={t.parentId} onChange={(e) => api.updateTarget(t, { parentId: e.target.value })}><option value="">— topo —</option>{targets.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{nameOf(x.id)}</option>)}</Select></Field>
+                      {nucleusChief(inv, t)
+                        ? <Field label="Superior"><Select className="h-9" value={t.parentId} title="Dentro do núcleo: responde ao comandante do núcleo ou a alguém do próprio núcleo. Para outro chefe, tire-o do núcleo." onChange={(e) => api.updateTarget(t, { parentId: e.target.value })}>
+                          <option value={nucleusChief(inv, t)}>Comandante do núcleo: {nameOf(nucleusChief(inv, t))}</option>
+                          {targets.filter((x) => x.id !== t.id && x.cluster === t.cluster).map((x) => <option key={x.id} value={x.id}>{nameOf(x.id)} (no núcleo)</option>)}
+                          {t.parentId && t.parentId !== nucleusChief(inv, t) && !targets.some((x) => x.id === t.parentId && x.cluster === t.cluster) && <option value={t.parentId}>{nameOf(t.parentId)} (chefe antigo)</option>}
+                        </Select></Field>
+                        : <Field label="Chefe direto"><Select className="h-9" value={t.parentId} onChange={(e) => api.updateTarget(t, { parentId: e.target.value })}><option value="">— topo —</option>{targets.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{nameOf(x.id)}</option>)}</Select></Field>}
                       <Field label="Grau na hierarquia"><Select className="h-9" value={t.grade ?? ""} onChange={(e) => api.updateTarget(t, { grade: e.target.value ? Number(e.target.value) : null })}>
                         <option value="">Pela função ({autoLevel(t.role) + 1}º)</option>{LEVEL_LABELS.map((l, i) => <option key={i} value={i + 1}>{l.split(" — ")[0]} grau</option>)}
                       </Select></Field>

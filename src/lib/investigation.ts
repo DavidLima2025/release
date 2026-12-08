@@ -104,7 +104,7 @@ export function normalizeLayout(raw: any): BoardLayout {
   return out;
 }
 
-export type OrgGroup = { name: string; activities: string; color: string; /** linha no quadro: 0 = topo */ level?: number };
+export type OrgGroup = { name: string; activities: string; color: string; /** linha no quadro: 0 = topo */ level?: number; /** quem comanda o núcleo: os alvos dentro dele são subordinados a ele */ chiefId?: string };
 /** Indício da função/atuação: fonte da investigação, foto de levantamento ou anotação livre. */
 export type Confidence = "confirmado" | "provavel" | "a confirmar";
 export const CONFIDENCE: [Confidence, string, string][] = [["confirmado", "Confirmado", "#2E6B3A"], ["provavel", "Provável", "#C28A12"], ["a confirmar", "A confirmar", "#8C877C"]];
@@ -141,7 +141,7 @@ export function normalizeInvestigation(row: any): Investigation {
     stages: row.stages && typeof row.stages === "object" ? row.stages : {}, priority: row.priority || "Média", nature: row.nature || "",
     area: row.area || "", responsibleId: row.responsible_id || "", team: Array.isArray(row.team) ? row.team : [], openedAt: row.opened_at || "",
     dueDate: row.due_date || "", closedAt: row.closed_at || "", createdAt: row.created_at || "", updatedAt: row.updated_at || "",
-    orgGroups: Array.isArray(row.org_groups) ? row.org_groups.filter((g: any) => g && g.name).map((g: any) => ({ name: String(g.name), activities: String(g.activities || ""), color: String(g.color || ""), ...(Number.isFinite(g.level) ? { level: Number(g.level) } : {}) })) : [],
+    orgGroups: Array.isArray(row.org_groups) ? row.org_groups.filter((g: any) => g && g.name).map((g: any) => ({ name: String(g.name), activities: String(g.activities || ""), color: String(g.color || ""), ...(Number.isFinite(g.level) ? { level: Number(g.level) } : {}), ...(g.chief_id || g.chiefId ? { chiefId: String(g.chief_id || g.chiefId) } : {}) })) : [],
     orgLayout: normalizeLayout(row.org_layout),
   };
 }
@@ -244,3 +244,9 @@ export function groupStatus(t: InvestigationTarget) {
   return last.kind === "Saiu do grupo" ? "SAIU" : last.kind.toUpperCase();
 }
 export const newId = () => (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+/** Comandante do núcleo personalizado em que o alvo está (se houver e não for ele mesmo). */
+export function nucleusChief(inv: Pick<Investigation, "orgGroups">, t: Pick<InvestigationTarget, "id" | "cluster">) {
+  const g = t.cluster ? inv.orgGroups.find((x) => x.name === t.cluster) : undefined;
+  return g?.chiefId && g.chiefId !== t.id ? g.chiefId : "";
+}
