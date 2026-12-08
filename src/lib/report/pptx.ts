@@ -59,6 +59,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
       ...(logo ? [{ image: { x: 0.18, y: H - logoH - 0.12, w: logoW, h: logoH, data: logo.dataUrl } }] : []),
       { text: { text: theme, options: { x: 1.3, y: 6.88, w: 6, h: 0.25, fontFace: TITLE_FONT, fontSize: 9, color: INK, margin: 0 } } },
       { line: { x: 1.3, y: 7.15, w: 5.0, h: 0, line: { color: INK, width: 0.75 } } },
+      ...(model.generatedBy ? [{ text: { text: `Gerado por ${model.generatedBy} em ${new Date().toLocaleString("pt-BR")} · difusão restrita`, options: { x: 7.2, y: 6.95, w: W - 8.4, h: 0.22, align: "right" as const, fontFace: BODY_FONT, fontSize: 7, color: "777777", margin: 0 } } }] : []),
       ...[0, 1, 2].map((i) => ({ rect: { x: 6.32 + i * 0.22, y: 7.07, w: 0.18, h: 0.16, line: { color: INK, width: 0.75 }, fill: { color: CREAM } } })),
       ...(model.classification ? [{ text: { text: model.classification, options: { x: W - 3.3, y: 0.12, w: 3, h: 0.3, align: "right" as const, fontFace: TITLE_FONT, fontSize: 11, color: RED, bold: true, margin: 0 } } }] : []),
     ],

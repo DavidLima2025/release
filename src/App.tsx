@@ -15,6 +15,7 @@ import { BoImportModal } from "./components/BoImportModal";
 import { AudienciaModal } from "./components/AudienciaModal";
 import { AudienciaBanner } from "./components/AudienciaPanel";
 import { ChangePasswordModal, ForcePasswordChange } from "./components/PasswordForm";
+import { ForceTwoFactor, SecurityModal } from "./components/SecurityViews";
 import { Layout, View } from "./views/Layout";
 import { LoginView } from "./views/LoginView";
 import { SetupView } from "./views/SetupView";
@@ -74,6 +75,7 @@ function AuthenticatedApp() {
   const [importOpen, setImportOpen] = useState(false);
   const [tvOpen, setTvOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [audienciaOpen, setAudienciaOpen] = useState(false);
   const [targetFocus, setTargetFocus] = useState("");
 
@@ -94,6 +96,9 @@ function AuthenticatedApp() {
   if (!data.currentUser) return <><LoginView onLogin={data.login} /><ToastStack toasts={toasts} /></>;
   if (data.currentUser.mustChangePassword) {
     return <><ForcePasswordChange name={data.currentUser.warName || data.currentUser.name} login={data.currentUser.login} onSubmit={data.changeOwnPassword} onLogout={() => data.logout()} /><ToastStack toasts={toasts} /></>;
+  }
+  if (data.security.mustSetup2fa) {
+    return <><ForceTwoFactor name={data.currentUser.warName || data.currentUser.name} begin={data.totpBegin} confirm={data.totpConfirm} onLogout={() => data.logout()} /><ToastStack toasts={toasts} /></>;
   }
 
   // Garante que um perfil sem permissão não fique numa tela restrita.
@@ -127,7 +132,7 @@ function AuthenticatedApp() {
   return (
     <RolesProvider api={investigations} enabled={data.permissions.investigations}>
       <Layout view={current} setView={(next) => { setView(next); setOpenInvestigationId(""); }} data={data} onOpenTv={() => setTvOpen(true)} onImportBo={() => setImportOpen(true)}
-        onChangePassword={() => setPasswordOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions}>
+        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions}>
         {!data.loading && <AudienciaBanner tasks={data.tasks} today={data.today} onOpen={(date) => { selectDate(date); setView("painel"); setOpenInvestigationId(""); }} />}
         {data.loading ? (
           <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando dados…</div>
@@ -166,6 +171,7 @@ function AuthenticatedApp() {
         onCreated={(date) => { notify("Demanda(s) criada(s) a partir do BO, com o PDF anexado."); if (date) { selectDate(date); setView("painel"); } }} />
       <AudienciaModal open={audienciaOpen} data={data} onClose={() => setAudienciaOpen(false)} onCreated={(date) => { notify("Audiência cadastrada. O lembrete aparece no topo nos dias anteriores."); selectDate(date); setView("painel"); }} />
       <ChangePasswordModal login={data.currentUser.login} open={passwordOpen} onClose={() => setPasswordOpen(false)} onSubmit={data.changeOwnPassword} />
+      <SecurityModal open={securityOpen} onClose={() => setSecurityOpen(false)} security={data.security} mySessions={data.mySessions} endOtherSessions={data.endOtherSessions} begin={data.totpBegin} confirm={data.totpConfirm} />
       {tvOpen && <TVPanel data={data} onClose={closeTv} />}
       <ToastStack toasts={toasts} />
     </RolesProvider>

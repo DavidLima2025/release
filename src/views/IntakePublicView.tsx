@@ -3,13 +3,14 @@ import { AlertTriangle, Camera, CheckCircle2, FileText, Images, Loader2, Refresh
 import { PmmgShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
 import { Field, Input, Select, Textarea } from "../components/ui/input";
-import { INTEL_BUCKET, supabase } from "../supabase";
+import { supabase } from "../supabase";
 import { safeFileName } from "../lib/domain";
 import { shrinkImage } from "../lib/image";
 import { INTAKE_PHOTO_TYPES, type IntakeFile, type IntakePayload, type IntakeSubmitter } from "../hooks/useIntake";
 import { quickFaceCheck, type QuickCheck } from "../lib/face";
-import { clearDraft, loadDraft, saveDraft } from "../lib/intakeDraft";
+import { clearDraft, loadDraft, purgeOldDrafts, saveDraft } from "../lib/intakeDraft";
 import type { Boletim } from "../lib/boletim";
+import { files as fileStore } from "../lib/files";
 
 const SUBMITTER_KEY = "si6_envio_policial";
 const EMPTY: IntakePayload = { name: "", alias: "", birthDate: "", motherName: "", fatherName: "", document: "", address: "", neighborhood: "", city: "", crimes: "", reds: "", notes: "" };
@@ -48,6 +49,7 @@ export function IntakePublicView({ token }: { token: string }) {
 
   useEffect(() => {
     document.title = "Cadastro de alvo";
+    purgeOldDrafts();
     supabase.rpc("intake_link_info", { p_token: token }).then(({ data, error: err }) => {
       if (err) setInfo({ valid: false, reason: "Não foi possível conferir o link. Tente de novo em instantes." });
       else setInfo(data as any);
@@ -65,12 +67,13 @@ export function IntakePublicView({ token }: { token: string }) {
     try { body = new Blob([await file.arrayBuffer()], { type }); } catch {
       throw new Error(`Não foi possível ler ${file.name} no aparelho. Se for do Google Fotos, baixe a foto para o celular e escolha de novo.`);
     }
-    const path = `externo/${linkId}/${Date.now()}-${rid()}-${safeFileName(file.name)}`;
+    // O servidor confere o token do link e devolve um envio assinado só para a pasta deste link.
     for (let attempt = 0; attempt < 4; attempt += 1) {
       if (attempt) await sleep(1500 * attempt);
       if (typeof navigator !== "undefined" && navigator.onLine === false) continue;
-      const up = await supabase.storage.from(INTEL_BUCKET).upload(path, body, { upsert: false, contentType: type });
-      if (!up.error || /exist/i.test(up.error.message || "")) return path;
+      const up = await fileStore.intake.upload(token, safeFileName(file.name), body, type);
+      if (up.data?.path) return up.data.path;
+      if (/inválido|expirado/i.test(up.error?.message || "")) throw new Error("Este link expirou ou foi desativado.");
     }
     throw new Error(`Não foi possível enviar ${file.name}. Confira a internet.`);
   }
@@ -122,7 +125,7 @@ export function IntakePublicView({ token }: { token: string }) {
   function removePhoto(p: Photo) {
     setPhotos((list) => list.filter((x) => x.id !== p.id));
     jobs.current.delete(p.id);
-    if (p.path) supabase.storage.from(INTEL_BUCKET).remove([p.path]).catch(() => undefined);
+    if (p.path) fileStore.intake.remove(token, [p.path]).catch(() => undefined);
     URL.revokeObjectURL(p.preview);
   }
 
@@ -199,7 +202,7 @@ export function IntakePublicView({ token }: { token: string }) {
   }, [linkId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function discardDraft() {
-    photos.forEach((p) => { if (p.path) supabase.storage.from(INTEL_BUCKET).remove([p.path]).catch(() => undefined); URL.revokeObjectURL(p.preview); });
+    photos.forEach((p) => { if (p.path) fileStore.intake.remove(token, [p.path]).catch(() => undefined); URL.revokeObjectURL(p.preview); });
     setPhotos([]); photosRef.current = []; setBoUp(null); setBo(null); setForm(EMPTY); setRestored(false); jobs.current.clear();
     clearDraft(token);
   }

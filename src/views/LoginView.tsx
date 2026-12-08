@@ -1,25 +1,31 @@
 import type * as React from "react";
 import { useState } from "react";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, ShieldCheck } from "lucide-react";
 import { PmmgShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/input";
 import { PasswordInput } from "../components/PasswordForm";
 
-export function LoginView({ onLogin }: { onLogin: (login: string, password: string) => Promise<string | null> }) {
+type LoginResult = { message?: string; otp?: boolean };
+
+export function LoginView({ onLogin }: { onLogin: (login: string, password: string, otp?: string) => Promise<LoginResult> }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [askOtp, setAskOtp] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!login.trim() || !password) return setError("Informe usuário e senha.");
+    if (askOtp && otp.replace(/\D/g, "").length !== 6) return setError("Digite os 6 números do aplicativo autenticador.");
     setBusy(true);
     setError("");
-    const message = await onLogin(login.trim(), password);
+    const r = await onLogin(login.trim(), password, askOtp ? otp.replace(/\D/g, "") : undefined);
     setBusy(false);
-    if (message) { setError(message); setPassword(""); }
+    if (r.otp) { setAskOtp(true); setOtp(""); if (r.message) setError(r.message); return; }
+    if (r.message) { setError(r.message); setPassword(""); setOtp(""); setAskOtp(false); }
   };
 
   return (
@@ -49,8 +55,13 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
           <form onSubmit={submit} className="mt-8 space-y-4">
             <Field label="Usuário"><Input name="username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus className="h-12" /></Field>
             <Field label="Senha" hint="Use o olho para conferir a senha que o navegador preencheu."><PasswordInput name="password" value={password} onChange={setPassword} autoComplete="current-password" className="h-12" /></Field>
+            {askOtp && (
+              <Field label="Código de verificação" hint="Abra o aplicativo autenticador no celular e digite os 6 números que aparecem para o SI.">
+                <Input name="one-time-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus className="h-12 text-center text-2xl font-black tracking-[0.4em]" />
+              </Field>
+            )}
             {error && <p className="rounded-sm border-l-4 border-status-late bg-red-50 px-3 py-2 text-sm font-semibold text-status-late">{error}</p>}
-            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Lock />}Entrar</Button>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : askOtp ? <ShieldCheck /> : <Lock />}{askOtp ? "Confirmar código" : "Entrar"}</Button>
           </form>
           <div className="mt-10 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]"><span className="shrink-0 whitespace-nowrap">PMMG</span><div className="pm-rule" /></div>
         </div>

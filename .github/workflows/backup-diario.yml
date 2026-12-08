@@ -1,0 +1,19 @@
+# Cópia de segurança diária do banco: chama a função "backup" do Supabase, que grava um JSON
+# no espaço privado "backups" (guarda os últimos 30 dias). A chave é a publicável (pública).
+name: Backup diário
+on:
+  schedule:
+    - cron: "41 6 * * *"   # 03:41 de Brasília
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          code=$(curl -s -o r.json -w "%{http_code}" -X POST https://qbfnipyspntxnkvtddzm.supabase.co/functions/v1/backup \
+            -H "apikey: sb_publishable_d44kahs-8vhEm9KZ2BfNdQ_NXbGAz1M" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code: $(cat r.json)"
+          [ "$code" = "200" ]

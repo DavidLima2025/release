@@ -3,7 +3,16 @@
 // (Cache Storage); as fotos nunca saem do navegador. Licença do modelo: InsightFace, só pesquisa não comercial.
 import type { FaceFound, FacePoint } from "./face";
 
-export const ARC_MODEL_URL = "https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx";
+// Versão fixa do arquivo (não muda se o repositório for alterado) e a impressão SHA-256 publicada dele:
+// o modelo só é usado se for exatamente este arquivo.
+export const ARC_MODEL_URL = "https://huggingface.co/immich-app/buffalo_l/resolve/90852f0f71a1d31c01db30347ba314a4e88358d2/recognition/model.onnx";
+const LEGACY_MODEL_URL = "https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx";
+const ARC_MODEL_SHA256 = "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43";
+
+async function sha256(bytes: Uint8Array) {
+  const d = await crypto.subtle.digest("SHA-256", bytes as unknown as ArrayBuffer);
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 const CACHE_NAME = "face-models-v1";
 const MIN_BYTES = 50_000_000; // abaixo disso não pode ser o modelo (página de erro, download cortado)
 
@@ -18,12 +27,18 @@ async function modelBytes(onProgress?: (p: ArcProgress) => void): Promise<{ byte
   const cache = await openCache();
   if (cache) {
     try {
-      const hit = await cache.match(ARC_MODEL_URL);
-      if (hit) {
+      for (const key of [ARC_MODEL_URL, LEGACY_MODEL_URL]) {
+        const hit = await cache.match(key);
+        if (!hit) continue;
         onProgress?.({ phase: "cache", saved: true });
         const b = new Uint8Array(await hit.arrayBuffer());
-        if (b.length >= MIN_BYTES) return { bytes: b, saved: true };
-        await cache.delete(ARC_MODEL_URL);
+        if (b.length >= MIN_BYTES && (await sha256(b)) === ARC_MODEL_SHA256) {
+          if (key !== ARC_MODEL_URL) { // guardado pela versão anterior do site: passa para a chave nova
+            try { await cache.put(ARC_MODEL_URL, new Response(b, { status: 200, headers: { "content-type": "application/octet-stream" } })); await cache.delete(key); } catch { /* segue */ }
+          }
+          return { bytes: b, saved: true };
+        }
+        await cache.delete(key);
       }
     } catch { /* segue para o download */ }
   }
@@ -41,6 +56,7 @@ async function modelBytes(onProgress?: (p: ArcProgress) => void): Promise<{ byte
   if (buf && loaded === buf.length) bytes = buf;
   else { bytes = new Uint8Array(loaded); let o = 0; for (const c of chunks) { bytes.set(c, o); o += c.length; } }
   if (bytes.length < MIN_BYTES) throw new Error("O arquivo do modelo veio incompleto. Tente de novo.");
+  if ((await sha256(bytes)) !== ARC_MODEL_SHA256) throw new Error("O arquivo do modelo baixado não confere com o original (possível adulteração ou download corrompido). Ele não foi usado.");
   // Guarda para a próxima vez. Atenção: o navegador recusa guardar a resposta direta do Hugging Face
   // (redirecionamento entre domínios → "NetworkError"), mas aceita uma resposta nova montada com os mesmos bytes.
   let saved = false;
@@ -155,5 +171,5 @@ export function arcVerdict(sim: number, hard = false): { label: string; tone: "d
 
 /** O modelo já está guardado neste navegador? (para não baixar 170 MB sem o usuário pedir) */
 export async function arcCached(): Promise<boolean> {
-  try { const c = await openCache(); return !!(c && (await c.match(ARC_MODEL_URL))); } catch { return false; }
+  try { const c = await openCache(); return !!(c && ((await c.match(ARC_MODEL_URL)) || (await c.match(LEGACY_MODEL_URL)))); } catch { return false; }
 }

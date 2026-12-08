@@ -7,6 +7,7 @@ import {
 } from "../lib/domain";
 import { Recurrence, addDays, buildRecurringDates, daysBetween, todayISO } from "../lib/dates";
 import { isImageAttachment, parseTrelloAuthor, trelloAttachmentUrl } from "../lib/trello";
+import { files as fileStore, SIGN_SECONDS } from "../lib/files";
 
 const SESSION_KEY = "si6_session";
 const LEGACY_SESSION_KEY = "si6_session_user";
@@ -39,10 +40,10 @@ async function uploadWithRetry(bucket: string, path: string, file: File) {
     console.error("leitura", file.name, error);
     return { data: null, error: { message: "não foi possível ler o arquivo no aparelho (se for do Google Fotos, baixe a foto para o aparelho e tente de novo)" } } as any;
   }
-  let result = await supabase.storage.from(bucket).upload(path, body, options);
+  let result = await fileStore.from(bucket).upload(path, body, options);
   if (result.error && !/exist|duplicate|policy|row-level|mime|size|large/i.test(result.error.message || "")) {
     await new Promise((r) => setTimeout(r, 1200));
-    result = await supabase.storage.from(bucket).upload(path, body, options);
+    result = await fileStore.from(bucket).upload(path, body, options);
   }
   if (result.error) console.error("upload", bucket, path, result.error);
   return result;
@@ -111,8 +112,13 @@ function serverMessage(error: any, fallback: string) {
   return text && !/^(fetch|network)/i.test(text) ? text : fallback;
 }
 
+export type LoginResult = { message?: string; otp?: boolean };
+export type SessionInfo = { created_at: string; last_seen_at: string | null; user_agent: string | null; ip: string | null; current: boolean };
+
 export function useAppData(notify: Notify) {
   const [session, setSession] = useState<Session | null>(readSession);
+  const [security, setSecurity] = useState({ mustSetup2fa: false, totpEnabled: false });
+  const lastActivity = useRef(Date.now());
   const [checkingSession, setCheckingSession] = useState(() => Boolean(readSession()));
   const currentUser = session?.user || null;
   const [loading, setLoading] = useState(true);
@@ -129,6 +135,22 @@ export function useAppData(notify: Notify) {
   // Links temporários dos arquivos do banco de alvos (o espaço intelligence-files é privado).
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const signedAt = useRef<Record<string, number>>({});
+  // M3: links de foto duram 30 min; renova os que passaram de 20 min enquanto o sistema está aberto.
+  useEffect(() => {
+    const t = setInterval(async () => {
+      if (!tokenRef.current) return;
+      const now = Date.now();
+      const stale = Object.keys(signedAt.current).filter((p) => now - signedAt.current[p] > 20 * 60 * 1000);
+      for (let i = 0; i < stale.length; i += 100) {
+        const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(stale.slice(i, i + 100), SIGN_SECONDS);
+        if (!signed?.length) continue;
+        const next: Record<string, string> = {};
+        signed.forEach((item) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
+        setSignedUrls((current) => ({ ...current, ...next }));
+      }
+    }, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const userRef = useRef(currentUser);
   userRef.current = currentUser;
@@ -151,11 +173,39 @@ export function useAppData(notify: Notify) {
     if (message) notify(message, "error");
   }, [notify]);
 
+  // A2: queda por inatividade (30 min sem mexer na tela) e sinal de uso para o servidor.
+  useEffect(() => {
+    if (!session?.token) return;
+    const mark = () => { lastActivity.current = Date.now(); };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    let lastPing = Date.now();
+    const tick = async () => {
+      const idle = Date.now() - lastActivity.current;
+      if (idle > 30 * 60 * 1000) { logoutRef.current?.("Sessão encerrada por inatividade (30 min). Entre novamente."); return; }
+      if (lastActivity.current > lastPing && Date.now() - lastPing > 4 * 60 * 1000) {
+        lastPing = Date.now();
+        const { data } = await supabase.rpc("session_ping", { p_token: tokenRef.current });
+        if (data === false) logoutRef.current?.("Sua sessão expirou. Entre novamente.");
+      }
+    };
+    const t = window.setInterval(tick, 30 * 1000);
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { events.forEach((e) => window.removeEventListener(e, mark)); window.clearInterval(t); document.removeEventListener("visibilitychange", onVisible); };
+  }, [session?.token]);
+  const logoutRef = useRef<((message?: string) => void) | null>(null);
+
   const logout = useCallback(async () => {
     const token = tokenRef.current;
     endSession();
     if (token) await supabase.rpc("logout_user", { p_token: token });
   }, [endSession]);
+  logoutRef.current = (message?: string) => {
+    const token = tokenRef.current;
+    endSession(message);
+    if (token) supabase.rpc("logout_user", { p_token: token });
+  };
 
   const applyServerUser = useCallback((row: any, token: string) => {
     const next = { token, user: normalizeUser(row) };
@@ -168,9 +218,13 @@ export function useAppData(notify: Notify) {
   useEffect(() => {
     const stored = readSession();
     if (!stored) { setCheckingSession(false); return; }
-    supabase.rpc("validate_session", { p_token: stored.token }).then(({ data, error }) => {
+    supabase.rpc("validate_session", { p_token: stored.token }).then(async ({ data, error }) => {
       if (error || !data?.length) endSession(error ? undefined : "Sua sessão expirou. Entre novamente.");
-      else applyServerUser(data[0], stored.token);
+      else {
+        applyServerUser(data[0], stored.token);
+        const sec = await supabase.rpc("my_security", { p_token: stored.token });
+        if (sec.data) setSecurity({ mustSetup2fa: Boolean((sec.data as any).must_setup_2fa), totpEnabled: Boolean((sec.data as any).totp_enabled) });
+      }
       setCheckingSession(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,10 +272,10 @@ export function useAppData(notify: Notify) {
       const stored = [...(photosRes.data || []), ...(reportsRes.data || [])].map((r: any) => r.file_path as string)
         .filter((path) => path && !/^https?:\/\//i.test(path));
       const now = Date.now();
-      const missing = [...new Set(stored)].filter((path) => !signedAt.current[path] || now - signedAt.current[path] > 10 * 3600 * 1000);
+      const missing = [...new Set(stored)].filter((path) => !signedAt.current[path] || now - signedAt.current[path] > 20 * 60 * 1000);
       for (let i = 0; i < missing.length; i += 100) {
         const chunk = missing.slice(i, i + 100);
-        const { data: signed } = await supabase.storage.from(INTEL_BUCKET).createSignedUrls(chunk, 12 * 3600);
+        const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(chunk, SIGN_SECONDS);
         if (signed?.length) {
           const next: Record<string, string> = {};
           signed.forEach((item: any) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
@@ -271,15 +325,69 @@ export function useAppData(notify: Notify) {
 
   // ---------- Sessão ----------
   /** Retorna null em caso de sucesso, ou a mensagem de erro para a tela de login. */
-  async function login(loginName: string, password: string): Promise<string | null> {
-    const { data, error } = await supabase.rpc("login_user", { p_login: loginName, p_password: password, p_user_agent: navigator.userAgent });
-    if (error) return serverMessage(error, "Não foi possível conectar ao servidor.");
-    if (!data?.length) return "Usuário ou senha inválidos. Confira no olho se o navegador não preencheu uma senha antiga. Após 5 erros seguidos o acesso fica bloqueado por 15 minutos.";
-    const next = applyServerUser(data[0], data[0].session_token);
-    userRef.current = next.user;
-    tokenRef.current = next.token;
-    setSessionToken(next.token);
+  /** Login com limite por rede, desafio anti-robô e verificação em duas etapas (login_v2 no banco). */
+  async function login(loginName: string, password: string, otp?: string): Promise<LoginResult> {
+    let challenge: string | null = null; let nonce: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, error } = await supabase.rpc("login_v2", {
+        p_login: loginName, p_password: password, p_user_agent: navigator.userAgent, p_otp: otp || null, p_challenge: challenge, p_nonce: nonce,
+      });
+      if (error) return { message: serverMessage(error, "Não foi possível conectar ao servidor.") };
+      const r = (data || {}) as any;
+      if (r.status === "challenge") {
+        const c = await supabase.rpc("login_challenge");
+        if (c.error || !c.data) return { message: "Não foi possível conferir o acesso. Tente de novo." };
+        const { solveChallenge } = await import("../lib/pow");
+        nonce = await solveChallenge(String((c.data as any).salt), Number((c.data as any).difficulty));
+        challenge = String((c.data as any).id);
+        continue;
+      }
+      if (r.status === "otp") return { otp: true, message: r.message || "" };
+      if (r.status === "ok" && r.user?.token) {
+        const next = applyServerUser(r.user, r.user.token);
+        userRef.current = next.user; tokenRef.current = next.token; setSessionToken(next.token);
+        setSecurity({ mustSetup2fa: Boolean(r.must_setup_2fa), totpEnabled: Boolean(otp) });
+        lastActivity.current = Date.now();
+        return {};
+      }
+      if (r.status === "locked" || r.status === "blocked") return { message: r.message };
+      return { message: "Usuário, senha ou código inválidos. Confira no olho se o navegador não preencheu uma senha antiga. Depois de 5 erros seguidos o acesso fica bloqueado por 15 minutos." };
+    }
+    return { message: "Não foi possível conferir o acesso. Tente de novo." };
+  }
+
+  // ---------- Verificação em duas etapas e sessões ----------
+  async function totpBegin(): Promise<{ secret: string; uri: string } | string> {
+    const { data, error } = await supabase.rpc("totp_begin", { p_token: tokenRef.current });
+    if (error || !data) return serverMessage(error, "Não foi possível iniciar a verificação em duas etapas.");
+    return data as any;
+  }
+  async function totpConfirm(code: string): Promise<string | null> {
+    const { error } = await supabase.rpc("totp_confirm", { p_token: tokenRef.current, p_code: code });
+    if (error) return serverMessage(error, "Código incorreto.");
+    setSecurity({ mustSetup2fa: false, totpEnabled: true });
+    notify("Verificação em duas etapas ativada.");
+    reload();
     return null;
+  }
+  async function mySessions(): Promise<SessionInfo[]> {
+    const { data } = await supabase.rpc("my_sessions", { p_token: tokenRef.current });
+    return ((data as any) || []) as SessionInfo[];
+  }
+  async function endOtherSessions() {
+    const { data, error } = await supabase.rpc("end_other_sessions", { p_token: tokenRef.current });
+    if (error) { notify(serverMessage(error, "Não foi possível encerrar as sessões."), "error"); return; }
+    notify(`${data || 0} sessão(ões) encerrada(s) em outros aparelhos.`);
+  }
+  async function adminEndSessions(user: AppUser) {
+    const { data, error } = await supabase.rpc("admin_end_sessions", { p_token: tokenRef.current, p_user_id: user.id });
+    if (error) return notify(serverMessage(error, "Não foi possível encerrar as sessões."), "error");
+    notify(`${data || 0} sessão(ões) de ${user.warName || user.name} encerrada(s).`);
+  }
+  async function adminResetTotp(user: AppUser) {
+    const { error } = await supabase.rpc("admin_reset_totp", { p_token: tokenRef.current, p_user_id: user.id });
+    if (error) return notify(serverMessage(error, "Não foi possível redefinir."), "error");
+    notify(`Verificação em duas etapas de ${user.warName || user.name} redefinida. No próximo acesso ele cadastra de novo.`);
   }
 
   async function changeOwnPassword(current: string, next: string): Promise<string | null> {
@@ -420,7 +528,7 @@ export function useAppData(notify: Notify) {
     const files = attachments.filter((file) => file.demandId === task.id).map((file) => file.filePath);
     const { error } = await supabase.from("demands").delete().eq("id", task.id);
     if (error) return notify("Erro ao excluir demanda.", "error");
-    if (files.length) await supabase.storage.from(DEMAND_BUCKET).remove(files);
+    if (files.length) await fileStore.from(DEMAND_BUCKET).remove(files);
     await addAudit("Demanda excluída", `Excluiu a demanda: ${task.title}.`);
     notify("Demanda excluída.");
     reload();
@@ -478,7 +586,7 @@ export function useAppData(notify: Notify) {
   /** Abre o anexo com link temporário (o espaço de arquivos das demandas é privado). */
   async function openAttachment(file: Attachment) {
     const popup = window.open("", "_blank");
-    const { data, error } = await supabase.storage.from(DEMAND_BUCKET).createSignedUrl(file.filePath, 300);
+    const { data, error } = await fileStore.from(DEMAND_BUCKET).createSignedUrl(file.filePath, 300);
     if (error || !data?.signedUrl) {
       popup?.close();
       notify("Não foi possível abrir o anexo.", "error");
@@ -506,7 +614,7 @@ export function useAppData(notify: Notify) {
 
   async function deleteAttachment(file: Attachment) {
     if (!window.confirm(`Remover o anexo ${file.fileName}?`)) return;
-    await supabase.storage.from(DEMAND_BUCKET).remove([file.filePath]);
+    await fileStore.from(DEMAND_BUCKET).remove([file.filePath]);
     const { error } = await supabase.from("demand_attachments").delete().eq("id", file.id);
     if (error) return notify("Erro ao remover anexo.", "error");
     await addAudit("Anexo removido", `Removeu o anexo ${file.fileName}.`);
@@ -704,7 +812,7 @@ export function useAppData(notify: Notify) {
   async function deleteAuthorReport(report: AuthorFile, options: { silent?: boolean } = {}) {
     const { error } = await supabase.from("author_reports").delete().eq("id", report.id);
     if (error) { notify("Erro ao excluir o arquivo.", "error"); return false; }
-    await supabase.storage.from(INTEL_BUCKET).remove([report.filePath]);
+    await fileStore.from(INTEL_BUCKET).remove([report.filePath]);
     setAuthorReports((list) => list.filter((r) => r.id !== report.id));
     const author = authors.find((a) => a.id === report.authorId);
     await addAudit("Arquivo do alvo excluído", `Excluiu ${report.fileName} do card de ${author?.name || "alvo"}.`);
@@ -729,7 +837,7 @@ export function useAppData(notify: Notify) {
   async function deleteAuthorPhoto(photo: AuthorFile, options: { silent?: boolean } = {}) {
     const { error } = await supabase.from("author_photos").delete().eq("id", photo.id);
     if (error) { notify("Erro ao remover a foto.", "error"); return false; }
-    await supabase.storage.from(INTEL_BUCKET).remove([photo.filePath]);
+    await fileStore.from(INTEL_BUCKET).remove([photo.filePath]);
     if (!options.silent) notify("Foto removida.");
     reload();
     return true;
@@ -802,6 +910,7 @@ export function useAppData(notify: Notify) {
     currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions,
     // sessão
     login, logout, reload, changeOwnPassword, fetchAuditLogs, addAudit,
+    security, totpBegin, totpConfirm, mySessions, endOtherSessions, adminEndSessions, adminResetTotp,
     // usuários
     addUser, updateUser, deleteUser, toggleUserStatus, resetUserPassword,
     // demandas

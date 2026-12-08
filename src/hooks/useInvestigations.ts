@@ -8,6 +8,7 @@ import {
 import type { AppData, Notify } from "./useAppData";
 import type { ReportImage, ReportPerson } from "../lib/report/model";
 import { DEFAULT_ROLES, applyRoleCatalog, normalizeRole, sameRole, type RoleDef } from "../lib/roles";
+import { files as fileStore } from "../lib/files";
 
 const INV_FIELDS: Record<string, string> = {
   title: "title", objective: "objective", origin: "origin", destination: "destination", summary: "summary", analysis: "analysis",
@@ -179,7 +180,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
     const files = items.filter((i) => i.investigationId === inv.id && i.filePath).map((i) => i.filePath);
     const { error } = await supabase.from("investigations").delete().eq("id", inv.id);
     if (error) return Boolean(fail(error, "Erro ao excluir a investigação."));
-    if (files.length) await supabase.storage.from(INVESTIGATION_BUCKET).remove(files);
+    if (files.length) await fileStore.from(INVESTIGATION_BUCKET).remove(files);
     setInvestigations((list) => list.filter((i) => i.id !== inv.id));
     audit("Investigação excluída", `Excluiu ${inv.code} — ${inv.title}.`);
     notify("Investigação excluída.");
@@ -192,10 +193,10 @@ export function useInvestigations(data: AppData, notify: Notify) {
     const row: Record<string, any> = toRow(values, ITEM_FIELDS);
     if (file) {
       const path = `${inv.id}/${Date.now()}-${safeFileName(file.name)}`;
-      const up = await supabase.storage.from(INVESTIGATION_BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined });
+      const up = await fileStore.from(INVESTIGATION_BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined });
       if (up.error) return fail(up.error, "Erro ao enviar o arquivo. Rode o script 02_investigacoes.sql (cria o espaço de arquivos).");
       Object.assign(row, { file_path: path, file_name: file.name, file_size: file.size, mime_type: file.type });
-      if (existing?.filePath) await supabase.storage.from(INVESTIGATION_BUCKET).remove([existing.filePath]);
+      if (existing?.filePath) await fileStore.from(INVESTIGATION_BUCKET).remove([existing.filePath]);
     }
     const query = existing
       ? supabase.from("investigation_items").update(row).eq("id", existing.id).select("*").single()
@@ -223,7 +224,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
   /** Link temporário do arquivo da fonte (para reler o PDF do REDS). */
   async function itemFileUrl(item: InvestigationItem) {
     if (!item.filePath) return "";
-    const { data: signed } = await supabase.storage.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
+    const { data: signed } = await fileStore.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
     return signed?.signedUrl || "";
   }
 
@@ -231,14 +232,14 @@ export function useInvestigations(data: AppData, notify: Notify) {
     if (!window.confirm(`Remover "${item.title}" do dossiê?`)) return;
     const { error } = await supabase.from("investigation_items").delete().eq("id", item.id);
     if (error) { fail(error, "Erro ao remover a fonte."); return; }
-    if (item.filePath) await supabase.storage.from(INVESTIGATION_BUCKET).remove([item.filePath]);
+    if (item.filePath) await fileStore.from(INVESTIGATION_BUCKET).remove([item.filePath]);
     setItems((list) => list.filter((i) => i.id !== item.id));
     notify("Fonte removida.");
   }
 
   async function openItemFile(item: InvestigationItem) {
     const popup = window.open("", "_blank");
-    const { data: signed, error } = await supabase.storage.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
+    const { data: signed, error } = await fileStore.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
     if (error || !signed?.signedUrl) { popup?.close(); notify("Não foi possível abrir o arquivo.", "error"); return; }
     if (popup) popup.location.href = signed.signedUrl; else window.location.href = signed.signedUrl;
     audit("Arquivo de investigação aberto", `Abriu ${item.fileName}.`);

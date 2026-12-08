@@ -409,7 +409,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
 </Document></kml>`, "application/vnd.google-earth.kml+xml");
   const exportCsv = () => download("mapa-criminal.csv", `﻿${[["crime", "data", "hora", "dia", "latitude", "longitude", "origem", "endereco", "reds", "autores", "investigacao"],
     ...events.map((e) => [e.crime, e.date, e.time, e.weekday !== null ? WEEK[e.weekday] : "", e.lat.toFixed(6), e.lng.toFixed(6), e.item.geoSource, e.place, e.reference, names(e), e.inv?.code || ""])]
-    .map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\n")}`, "text/csv");
+    .map((r) => r.map((c) => { let t = String(c ?? ""); if (/^[=+@\t\r]|^-[^\d]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; }).join(";")).join("\n")}`, "text/csv");
 
   // ---------- Estatísticas ----------
   const stats = useMemo(() => {
