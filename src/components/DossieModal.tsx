@@ -9,7 +9,6 @@ import type { ReportImage } from "../lib/report/model";
 import { buildFichaInput, cropPortrait, fileSlug } from "../lib/fichaInput";
 import { redsCount } from "../lib/companions";
 import { groupKeyOf, groupNameOfKey } from "../lib/orgBoard";
-import { autoLinksFor } from "../lib/sharedContacts";
 import { groupStatus } from "../lib/investigation";
 import { formatBR } from "../lib/dates";
 
@@ -54,8 +53,9 @@ export function DossieModal({ open, onClose, data, api, inv, targets, links }: P
       const confidence = ev.length ? (["confirmado", "provavel", "a confirmar"] as const).find((c) => ev.some((e) => (e.confidence || "provavel") === c)) : undefined;
       boardPeople.set(t.id, { name: a.name, alias: a.alias, photo: img?.dataUrl, role: t.role, area: t.area, evidence: t.evidence.length, bos, status: groupStatus(t), confidence });
     }
-    const { renderBoardImage } = await import("../lib/boardImage");
-    const orgImage = await renderBoardImage(targets, links, inv.orgGroups, boardPeople, autoLinksFor(targets, data.authors), inv.orgLayout).catch((e) => { console.error(e); return undefined; });
+    const { exportBoard } = await import("../lib/boardExport");
+    const board = await exportBoard(inv, targets, links, boardPeople, data).catch((e) => { console.error(e); return undefined; });
+    const orgImage = board?.full; const orgParts = board?.parts || [];
     const fichas: Uint8Array[] = [];
     const list = ordered.filter((t) => chosen.has(t.id));
     for (const [i, t] of list.entries()) {
@@ -66,7 +66,7 @@ export function DossieModal({ open, onClose, data, api, inv, targets, links }: P
     setProgress("Juntando o PDF…");
     const bytes = await renderDossie({
       code: inv.code, title: inv.title, status: inv.status, responsible: userName(inv.responsibleId), objective: inv.objective,
-      targets, links, people, fichas, orgImage,
+      targets, links, people, fichas, orgImage, orgParts,
       logo: (await loadImage("/pmmg-logo.png", true)) as ReportImage | undefined,
       generatedBy: data.currentUser?.warName || data.currentUser?.name || "",
       generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),

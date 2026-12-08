@@ -14,6 +14,8 @@ export type DossieInput = {
   logo?: ReportImage; fichas: Uint8Array[];
   /** Organograma por núcleos já desenhado (PNG). Sem ele, desenha a árvore simples. */
   orgImage?: ReportImage;
+  /** Recorte ampliado de cada núcleo do organograma. */
+  orgParts?: { name: string; count: number; image: ReportImage }[];
   generatedBy: string; generatedAt: string;
 };
 
@@ -115,6 +117,18 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
     page.drawCircle({ x: lx + 5, y: ly + 3, size: 5, color: GOLD }); T("nº de indícios da função", lx + 14, ly, 7.5); lx += 110;
     T("◉ área de atuação".replace("◉", "o"), lx, ly, 7.5, regular, rgb(0.18, 0.36, 0.49));
     footer("Organograma");
+    // Cada núcleo ampliado, numa folha deitada: fotos e nomes legíveis mesmo em quadros grandes.
+    for (const part of input.orgParts || []) {
+      const img = await embed(part.image);
+      if (!img) continue;
+      header(841.89, 595.28, `NÚCLEO ${part.name}`);
+      T(`${part.count} alvo${part.count > 1 ? "s" : ""} · recorte ampliado do organograma`, M, PH - 92, 8.5, regular, MUTED);
+      const aw = PW - 2 * M; const ah = PH - 73 - 50 - 50;
+      const k = Math.min(aw / img.width, ah / img.height, 0.5);
+      const w2 = img.width * k; const h2 = img.height * k;
+      page.drawImage(img, { x: (PW - w2) / 2, y: 50 + (ah - h2) / 2, width: w2, height: h2 });
+      footer(`Núcleo ${part.name}`);
+    }
   }
   if (!orgImg) {
   const layout = layoutOrganogram(targets);

@@ -486,8 +486,13 @@ export function useInvestigations(data: AppData, notify: Notify) {
       import("../lib/report/model"),
       format === "pdf" ? import("../lib/report/pdf") : import("../lib/report/pptx"),
     ]);
+    // Rede de vínculos: o mesmo quadro da tela, inteiro e por núcleo.
+    const { boardPeopleFor, exportBoard } = await import("../lib/boardExport");
+    const board = await boardPeopleFor(invTargets, data, items, (u) => loadImage(u))
+      .then((bp) => exportBoard(inv, invTargets, invLinks, bp, data))
+      .catch((e) => { console.error("organograma", e); return undefined; });
     const model = buildReport({
-      investigation: inv, items: invItems, targets: invTargets, links: invLinks, people,
+      investigation: inv, items: invItems, targets: invTargets, links: invLinks, people, board,
       responsibleName: userName(inv.responsibleId), teamNames: inv.team.map(userName).filter(Boolean),
       generatedBy: data.currentUser?.warName || data.currentUser?.name || "", logo,
     });
