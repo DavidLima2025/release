@@ -6,7 +6,7 @@
 // das ilustrações (fonte 10); referências alinhadas à esquerda em espaço simples.
 // A capa segue o modelo visual da PMMG (faixas preta e dourada com o brasão).
 
-import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
 import { layoutOrganogram, ROLE_COLOR } from "../investigation";
 import type { Block, ReportModel, ReportPerson, Rich } from "./model";
 import { dateBr, linkedSources, sourceShortLabel } from "./model";
@@ -244,6 +244,42 @@ async function person(w: Writer, person: ReportPerson, label: string, images: Ma
   w.y = Math.max(w.y, top + (img ? photoH : 0)) + 2;
   w.small(source);
   w.y += 6;
+}
+
+// ---------- Organograma por núcleos (imagem da tela) ----------
+type BoardImgs = { full: PDFImage; parts: { name: string; count: number; img: PDFImage }[] };
+function boardFigure(w: Writer, block: Extract<Block, { type: "org" }>, board: BoardImgs, source: string) {
+  // Página própria; se o quadro for largo, vai deitado (gira 90°) para usar a página inteira.
+  w.addPage();
+  w.small(`${block.label} – ${block.caption}`);
+  w.y += 4;
+  const availW = CONTENT_W; const availH = w.bottom - w.y - SMALL_LEAD * 2;
+  const iw = board.full.width; const ih = board.full.height;
+  const sUp = Math.min(availW / iw, availH / ih); const sRot = Math.min(availW / ih, availH / iw);
+  if (sRot > sUp * 1.15) {
+    const dw = ih * sRot; const dh = iw * sRot; // espaço ocupado na página
+    const left = M_LEFT + (availW - dw) / 2; const bottomY = PAGE_H - (w.y + dh);
+    w.page.drawImage(board.full, { x: left + dw, y: bottomY, width: iw * sRot, height: ih * sRot, rotate: degrees(90) });
+    w.y += dh + 4;
+  } else {
+    const dw = iw * sUp; const dh = ih * sUp;
+    w.page.drawImage(board.full, { x: M_LEFT + (availW - dw) / 2, y: PAGE_H - (w.y + dh), width: dw, height: dh });
+    w.y += dh + 4;
+  }
+  w.small(source);
+  // Cada núcleo ampliado (fotos e nomes legíveis), até dois por página.
+  board.parts.forEach((p, i) => {
+    const maxH = (w.bottom - M_TOP) / 2 - SMALL_LEAD * 3;
+    const sc = Math.min(availW / p.img.width, maxH / p.img.height, 0.42); // cartão com até ~140 pt de largura
+    const dw = p.img.width * sc; const dh = p.img.height * sc;
+    w.y += 10;
+    w.ensure(dh + SMALL_LEAD * 3);
+    w.small(`${block.label}.${i + 1} – Núcleo ${p.name} (${p.count} alvo${p.count > 1 ? "s" : ""}), ampliado`);
+    w.y += 4;
+    w.page.drawImage(p.img, { x: M_LEFT + (availW - dw) / 2, y: PAGE_H - (w.y + dh), width: dw, height: dh });
+    w.y += dh + 4;
+    w.small(source);
+  });
 }
 
 // ---------- Organograma ----------
@@ -501,6 +537,13 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
   const logo = await embed(doc, model.input.logo);
   const images = new Map<string, PDFImage>();
   for (const p of model.people) { const img = await embed(doc, p.photo); if (img) images.set(p.authorId, img); }
+  let boardImgs: BoardImgs | undefined;
+  const fullImg = await embed(doc, model.input.board?.full);
+  if (fullImg) {
+    const parts: BoardImgs["parts"] = [];
+    for (const p of model.input.board!.parts) { const img = await embed(doc, p.image); if (img) parts.push({ name: p.name, count: p.count, img }); }
+    boardImgs = { full: fullImg, parts };
+  }
 
   cover(w, model, logo);
   titlePage(w, model);
@@ -540,7 +583,7 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
           w.drawLines(lines, { x: M_LEFT + INDENT + lw, width: CONTENT_W - INDENT - lw, justify: true });
         });
       } else if (block.type === "table") table(w, block);
-      else if (block.type === "org") organogram(w, model, block);
+      else if (block.type === "org") { if (boardImgs) boardFigure(w, block, boardImgs, source); else organogram(w, model, block); }
       else if (block.type === "links") linkChart(w, model, block);
       else if (block.type === "person") await person(w, block.person, block.label, images, source);
     }

@@ -256,49 +256,107 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
     outward(sorted.filter((k) => k.tx < busX).reverse());
     for (const k of sorted) arrows.push({ id: k.id, kind: "chefia", d: `M${k.tx},${yBus} V${endY}`, from, to: k.ids });
   };
-  /** Seta de comando quando um dos lados foi movido à mão: cotovelo que tenta não atravessar quadros nem cartões soltos. */
-  let freeN = 0;
-  const freeRoute = (pid: string, tid: string | null, tg: BoardGroup, id: string, to: string[]) => {
-    const p = cardBox(pid);
-    const pBot = movedCards.has(pid) ? p.y + CARD_H : p.g.y + p.g.h; const pTop = movedCards.has(pid) ? p.y : p.g.y;
-    let tx: number; let tTop: number; let tBot: number;
-    if (tid) { const c = cardBox(tid); tx = c.cx; tTop = movedCards.has(tid) ? c.y : c.g.y; tBot = movedCards.has(tid) ? c.y + CARD_H : c.g.y + c.g.h; }
-    else { tx = tg.x + tg.w / 2; tTop = tg.y; tBot = tg.y + tg.h; }
-    const sx = p.cx;
-    // Obstáculos: quadros (menos os do próprio chefe/subordinado, se ainda estão dentro deles) e cartões soltos.
-    const skipG = [movedCards.has(pid) ? null : p.g, tid && movedCards.has(tid) ? null : tg];
+  /**
+   * Setas de comando quando o chefe ou os subordinados foram movidos à mão: todas as setas do mesmo
+   * chefe viram UMA árvore — um tronco só, uma barra por fileira de destino e descidas curtas.
+   * O tronco desce pelo próprio chefe ou, se houver quadro/cartão no caminho, por um corredor livre.
+   * Chefes diferentes que usam o mesmo corredor ficam em colunas vizinhas (não se sobrepõem).
+   */
+  type FreeItem = { tid: string | null; tg: BoardGroup; id: string; to: string[] };
+  const freeItems = new Map<string, FreeItem[]>();
+  const addFree = (pid: string, it: FreeItem) => { freeItems.set(pid, [...(freeItems.get(pid) || []), it]); };
+  let treeN = 0;
+  const freeTree = (pid: string, items: FreeItem[]) => {
+    const p = cardBox(pid); const pm = movedCards.has(pid);
+    const pBot = pm ? p.y + CARD_H : p.g.y + p.g.h; const pTop = pm ? p.y : p.g.y; const sx = p.cx;
+    const slot = treeN++ % 5;
+    const tgt = items.map((it) => {
+      if (it.tid) { const c = cardBox(it.tid); const m = movedCards.has(it.tid); return { ...it, tx: c.cx, top: m ? c.y : c.g.y, bot: m ? c.y + CARD_H : c.g.y + c.g.h }; }
+      return { ...it, tx: it.tg.x + it.tg.w / 2, top: it.tg.y, bot: it.tg.y + it.tg.h };
+    });
+    const ids = new Set([pid, ...items.flatMap((it) => it.to)]);
+    // Obstáculos: quadros (menos o do chefe, se ele não saiu dele) e cartões soltos (menos chefe e subordinados).
     const obs = [
-      ...all.filter((g) => !skipG.includes(g)).map((g) => ({ x: g.x, y: g.y, w: g.w, h: g.h })),
-      ...[...movedCards].filter((m) => m !== pid && m !== tid).map((m) => { const b = cardBox(m); return { x: b.x, y: b.y, w: CARD_W, h: CARD_H }; }),
+      ...all.filter((g) => pm || g !== p.g).map((g) => ({ x: g.x, y: g.y, w: g.w, h: g.h })),
+      // Cartões soltos, inclusive dos próprios subordinados: o tronco e as barras não passam por cima deles.
+      ...[...movedCards].filter((m) => m !== pid).map((m) => { const b = cardBox(m); return { x: b.x, y: b.y, w: CARD_W, h: CARD_H }; }),
     ];
-    const hits = (pts: [number, number][]) => obs.filter((o) => pts.some((a, i) => {
-      if (!i) return false; const b = pts[i - 1];
-      return Math.max(a[0], b[0]) > o.x - 4 && Math.min(a[0], b[0]) < o.x + o.w + 4 && Math.max(a[1], b[1]) > o.y - 4 && Math.min(a[1], b[1]) < o.y + o.h + 4;
-    })).length;
-    const len = (pts: [number, number][]) => pts.reduce((n, a, i) => (i ? n + Math.abs(a[0] - pts[i - 1][0]) + Math.abs(a[1] - pts[i - 1][1]) : 0), 0);
-    const toD = (pts: [number, number][]) => `M${pts.map((q) => q.join(",")).join(" L")}`;
-    let pts: [number, number][];
-    const down = tTop >= pBot + 24; const up = !down && tBot <= pTop - 24;
-    if (down || up) {
-      const sy = down ? pBot : pTop; const ey = down ? tTop - 2 : tBot + 2; const dir = down ? 1 : -1;
-      const f = 0.3 + (freeN++ % 5) * 0.1; const mid = sy + (ey - sy) * f;
-      const lo = Math.min(sy, ey) + 8; const hi = Math.max(sy, ey) - 8;
-      const ys = [mid, ...obs.flatMap((o) => [o.y - 12, o.y + o.h + 12])].filter((y) => y > lo && y < hi);
-      const cands: [number, number][][] = ys.map((y) => [[sx, sy], [sx, y], [tx, y], [tx, ey]]);
-      // Dando a volta por um corredor livre entre quadros (ou pela margem).
-      if (Math.abs(ey - sy) > 48) {
-        const yA = sy + dir * 14; const yB = ey - dir * 14;
-        const xs = [MARGIN / 2, width - MARGIN / 2, ...all.flatMap((g) => [g.x - GAP_GROUP / 2, g.x + g.w + GAP_GROUP / 2])].filter((x) => x > 0 && x < width);
-        xs.forEach((cx) => cands.push([[sx, sy], [sx, yA], [cx, yA], [cx, yB], [tx, yB], [tx, ey]]));
+    void ids;
+    const hitV = (x: number, y1: number, y2: number, ignore: { x: number; y: number; w: number; h: number }[] = []) => {
+      const [lo, hi] = y1 < y2 ? [y1, y2] : [y2, y1];
+      return obs.some((o) => !ignore.includes(o) && x > o.x - 6 && x < o.x + o.w + 6 && hi > o.y - 2 && lo < o.y + o.h + 2);
+    };
+    const hitH = (y: number, x1: number, x2: number) => {
+      const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
+      return obs.some((o) => y > o.y - 4 && y < o.y + o.h + 4 && hi > o.x - 4 && lo < o.x + o.w + 4);
+    };
+    // Corredores: margens, vãos entre quadros e beiradas de cartões soltos.
+    const corridors = [MARGIN / 2, width - MARGIN / 2, ...obs.flatMap((o) => [o.x - 12, o.x + o.w + 12]), ...all.flatMap((g) => [g.x - GAP_GROUP / 2, g.x + g.w + GAP_GROUP / 2])]
+      .filter((x) => x > 0 && x < width);
+    const tree = (list: typeof tgt, dir: 1 | -1) => {
+      if (!list.length) return;
+      const y0 = dir > 0 ? pBot : pTop;
+      // Fileiras de destino (topos parecidos), da mais próxima para a mais distante.
+      const edgeOf = (t: (typeof tgt)[number]) => (dir > 0 ? t.top : t.bot);
+      const sorted = [...list].sort((a, b) => dir * (edgeOf(a) - edgeOf(b)));
+      const rowsT: (typeof tgt)[] = [];
+      for (const t of sorted) { const r = rowsT[rowsT.length - 1]; if (r && Math.abs(edgeOf(t) - edgeOf(r[0])) < 36) r.push(t); else rowsT.push([t]); }
+      const busYs = rowsT.map((r) => {
+        const e = dir > 0 ? Math.min(...r.map(edgeOf)) : Math.max(...r.map(edgeOf));
+        const xs = r.map((t) => t.tx);
+        // Barra na faixa livre logo antes da fileira; desvia se cruzar algo.
+        for (const d of [22, 30, 14, 38, 46, 8]) {
+          const y = e - dir * (d + slot * 4);
+          if (!hitH(y, Math.min(...xs), Math.max(...xs))) return y;
+        }
+        return e - dir * (22 + slot * 4);
+      });
+      const last = busYs[busYs.length - 1];
+      const mid = (Math.min(...list.map((t) => t.tx)) + Math.max(...list.map((t) => t.tx))) / 2;
+      let tx = sx; let trunk = `M${sx},${y0} V${last}`;
+      if (hitV(sx, y0 + dir * 4, last)) {
+        // Sai do chefe, anda na faixa livre logo abaixo/acima dele e desce por um corredor livre.
+        const yA = y0 + dir * (14 + slot * 4);
+        const ok = corridors.filter((x) => !hitV(x, yA, last) && !hitH(yA, sx, x)).sort((a, b) => Math.abs(a - mid) + Math.abs(a - sx) * 0.5 - (Math.abs(b - mid) + Math.abs(b - sx) * 0.5));
+        tx = ok.length ? ok[0] + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 6 : corridors.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0];
+        trunk = `M${sx},${y0} V${yA} H${tx} V${last}`;
       }
-      pts = cands.map((c) => ({ c, h: hits(c), l: len(c) })).sort((a, b) => a.h - b.h || a.l - b.l)[0].c;
-    } else {
-      const yb = Math.max(pBot, tBot) + 14 + lane("free");
-      pts = [[sx, pBot], [sx, yb], [tx, yb], [tx, tBot + 2]];
+      const all_ = list.flatMap((t) => t.to);
+      if (list.length === 1) {
+        const t = list[0];
+        arrows.push({ id: t.id, kind: "chefia", d: `${trunk} H${t.tx} V${dir > 0 ? t.top - 2 : t.bot + 2}`, from: pid, to: t.to });
+        return;
+      }
+      arrows.push({ id: `ft-${pid}-${dir}`, kind: "chefia", d: trunk, from: pid, to: all_, head: false });
+      rowsT.forEach((r, ri) => {
+        const y = busYs[ri];
+        const outward = (lst: typeof tgt) => {
+          let prev = tx;
+          lst.forEach((t, i) => {
+            if (Math.abs(t.tx - prev) > 0.5) arrows.push({ id: `fb-${t.id}`, kind: "chefia", d: `M${prev},${y} H${t.tx}`, from: pid, to: lst.slice(i).flatMap((o) => o.to), head: false });
+            prev = t.tx;
+          });
+        };
+        const byX = [...r].sort((a, b) => a.tx - b.tx);
+        outward(byX.filter((t) => t.tx >= tx));
+        outward(byX.filter((t) => t.tx < tx).reverse());
+        for (const t of r) arrows.push({ id: t.id, kind: "chefia", d: `M${t.tx},${y} V${dir > 0 ? t.top - 2 : t.bot + 2}`, from: pid, to: t.to });
+      });
+    };
+    tree(tgt.filter((t) => t.top >= pBot + 24), 1);
+    tree(tgt.filter((t) => t.top < pBot + 24 && t.bot <= pTop - 24), -1);
+    // Mesmo nível: uma barra por baixo de todos.
+    const side = tgt.filter((t) => t.top < pBot + 24 && t.bot > pTop - 24);
+    if (side.length) {
+      const yb = Math.max(pBot, ...side.map((t) => t.bot)) + 14 + lane("free");
+      arrows.push({ id: `fs-${pid}`, kind: "chefia", d: `M${sx},${pBot} V${yb}`, from: pid, to: side.flatMap((t) => t.to), head: false });
+      for (const t of side) arrows.push({ id: t.id, kind: "chefia", d: `M${sx},${yb} H${t.tx} V${t.bot + 2}`, from: pid, to: t.to });
     }
-    arrows.push({ id, kind: "chefia", d: toD(pts), from: pid, to });
   };
   const handled = new Set<string>();
+  // Chefe com qualquer seta "solta" (ele ou um subordinado movido à mão): todas as setas dele vão na mesma árvore.
+  const freeParents = new Set<string>();
+  for (const t of targets) if (t.parentId && byId.has(t.parentId) && !sameBox(t.parentId, t.id) && (moved(t.parentId) || moved(t.id))) freeParents.add(t.parentId);
   // Um superior que comanda o quadro inteiro: uma seta só, até o quadro.
   for (const g of groups.values()) {
     const parents = new Set(g.cards.map((c) => byId.get(c.targetId)!.parentId));
@@ -307,7 +365,7 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
     if (!pid || !byId.has(pid) || groupOf.get(pid) === g.key) continue;
     if (g.cards.some((c) => movedCards.has(c.targetId))) continue;
     const p = cardBox(pid);
-    if (moved(pid) || movedGroups.has(g.key)) freeRoute(pid, null, g, `g-${g.key}`, g.cards.map((c) => c.targetId));
+    if (moved(pid) || movedGroups.has(g.key) || freeParents.has(pid)) addFree(pid, { tid: null, tg: g, id: `g-${g.key}`, to: g.cards.map((c) => c.targetId) });
     else routeBundle(p.cx, p.g, g, [{ tx: g.x + g.w / 2, ids: g.cards.map((c) => c.targetId), id: `g-${g.key}` }], pid);
     g.cards.forEach((c) => handled.add(c.targetId));
   }
@@ -316,12 +374,13 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
   for (const t of targets) {
     if (!t.parentId || !byId.has(t.parentId) || handled.has(t.id) || sameBox(t.parentId, t.id)) continue;
     const c = cardBox(t.id);
-    if (moved(t.parentId) || moved(t.id)) { freeRoute(t.parentId, t.id, c.g, `h-${t.id}`, [t.id]); continue; }
+    if (moved(t.parentId) || moved(t.id) || freeParents.has(t.parentId)) { addFree(t.parentId, { tid: t.id, tg: c.g, id: `h-${t.id}`, to: [t.id] }); continue; }
     const key = `${t.parentId}|${c.g.key}`;
     const b = bundles.get(key) || { pid: t.parentId, tg: c.g, kids: [] };
     b.kids.push({ tx: c.cx, ids: [t.id], id: `h-${t.id}` }); bundles.set(key, b);
   }
   for (const b of bundles.values()) { const p = cardBox(b.pid); routeBundle(p.cx, p.g, b.tg, b.kids, b.pid); }
+  for (const [pid, items] of freeItems) freeTree(pid, items);
   // Ligações dentro do quadro: faixas embaixo dos cartões.
   for (const g of groups.values()) {
     (inner.get(g.key) || []).forEach((v, i) => {
@@ -345,7 +404,12 @@ export function buildBoard(targets: InvestigationTarget[], links: InvestigationL
   const straight = (ida: string, idb: string, kind: "vinculo" | "auto", label: string, id: string) => {
     const a = cardBox(ida); const b = cardBox(idb);
     const ac = { x: a.x + PH.x + PH.w / 2, y: a.y + PH.y + PH.h / 2 }; const bc = { x: b.x + PH.x + PH.w / 2, y: b.y + PH.y + PH.h / 2 };
-    const p1 = edge(a.x, a.y, bc.x, bc.y); const p2 = edge(b.x, b.y, ac.x, ac.y);
+    // Um em cima do outro: o vínculo corre pelo lado da foto, para não cair em cima da seta de comando (que entra pelo meio).
+    const stacked = Math.abs(ac.x - bc.x) < 30 && Math.abs(ac.y - bc.y) > CARD_H / 2;
+    if (stacked) { ac.x += PH.w / 2 - 12; bc.x += PH.w / 2 - 12; }
+    const down = bc.y > ac.y;
+    const p1 = stacked ? { x: ac.x, y: down ? a.y + PH.y + PH.h : a.y + PH.y } : edge(a.x, a.y, bc.x, bc.y);
+    const p2 = stacked ? { x: bc.x, y: down ? b.y + PH.y : b.y + PH.y + PH.h } : edge(b.x, b.y, ac.x, ac.y);
     // Se a reta passar por cima de outro alvo, vai por baixo dos quadros (não fica ambíguo).
     const others = all.flatMap((g) => g.cards.filter((c) => c.targetId !== ida && c.targetId !== idb).map((c) => ({ x: g.x + c.x, y: g.y + c.y })));
     const steps = Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 6);

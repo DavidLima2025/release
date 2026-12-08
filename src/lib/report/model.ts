@@ -37,6 +37,8 @@ export type ReportInput = {
   unit?: string[];
   logo?: ReportImage;
   today?: Date;
+  /** Organograma por núcleos (o da tela) em imagem, inteiro e um recorte por núcleo. */
+  board?: { full: ReportImage; parts: { name: string; count: number; image: ReportImage }[] };
 };
 
 export type ReportModel = {

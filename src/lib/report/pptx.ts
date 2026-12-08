@@ -145,7 +145,22 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
 
   // ---------- Organograma ----------
   const { targets, links } = model.input;
-  if (targets.length >= 1) {
+  const board = model.input.board;
+  // Rede de vínculos = o organograma da tela (fotos, núcleos, setas), ocupando o slide; depois, cada núcleo ampliado.
+  const fitImage = (slide: ReturnType<typeof content>, img: { dataUrl: string; width: number; height: number }, x: number, y: number, w: number, h: number) => {
+    const sc = Math.min(w / img.width, h / img.height);
+    const iw = img.width * sc; const ih = img.height * sc;
+    slide.addImage({ data: img.dataUrl, x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih });
+  };
+  if (board) {
+    const slide = content("Rede de vínculos", `${targets.length} alvo(s) · ${board.parts.length || 1} núcleo(s) · ${links.length} vínculo(s)`);
+    fitImage(slide, board.full, 0.95, 1.45, W - 1.25, 5.38);
+    board.parts.forEach((p) => {
+      const s2 = content(`Núcleo ${p.name}`, `Rede de vínculos · ${p.count} alvo${p.count > 1 ? "s" : ""}`);
+      fitImage(s2, p.image, 0.95, 1.45, W - 1.25, 5.38);
+    });
+  }
+  if (!board && targets.length >= 1) {
     const slide = content("Organograma", targets.length === 1 ? "Alvo identificado até o momento" : "Estrutura hierárquica e vínculos");
     const layout = layoutOrganogram(targets);
     const people = new Map(model.people.map((p) => [p.targetId, p]));
