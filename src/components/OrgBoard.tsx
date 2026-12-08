@@ -171,13 +171,9 @@ export function OrgBoard({ targets, links, groups: custom, autoLinks = [], peopl
       {/* Quadros dos núcleos */}
       {board.groups.map((g) => {
         const over = drag?.overGroup === g.key;
-        const titleW = Math.min(g.w - 16, g.name.length * 8 + 22);
         return (
           <g key={g.key} onPointerDown={moverOn ? (e) => startMove(e, "group", g.key, "", g.x, g.y) : undefined} style={moverOn ? { cursor: "move", touchAction: "none" } : undefined}>
             <rect x={g.x} y={g.y} width={g.w} height={g.h} fill={over ? "#FBF5E2" : "#FFFFFF"} stroke={over || (mv?.kind === "group" && mv.id === g.key) ? "#9B8A5C" : "#231F20"} strokeWidth={over || (mv?.kind === "group" && mv.id === g.key) ? 2.5 : 1.3} strokeDasharray={over || (mv?.kind === "group" && mv.id === g.key) ? "6 3" : undefined} />
-            <rect x={g.x + 8} y={g.y + 7} width={titleW} height={18} fill="#F5D547" stroke="#231F20" strokeWidth={0.8} />
-            <rect x={g.x + 8} y={g.y + 7} width={5} height={18} fill={g.color} />
-            <text x={g.x + 17} y={g.y + 20} fontSize={11} fontWeight={800} fill="#0B0B0C">{g.name}</text>
             {g.activities.length > 0 && (
               <g>
                 <text x={g.x + 12} y={g.y + g.actTop + 14} fontSize={9.5} fontWeight={800} fill="#0B0B0C">ATIVIDADES:</text>
@@ -194,6 +190,17 @@ export function OrgBoard({ targets, links, groups: custom, autoLinks = [], peopl
           strokeLinecap={a.kind === "chefia" ? "square" : undefined} strokeLinejoin="round"
           strokeDasharray={a.kind === "vinculo" ? "6 4" : a.kind === "auto" ? "2 3" : undefined} markerEnd={a.kind === "chefia" && a.head !== false ? "url(#seta-chefia)" : undefined} />
       ))}
+      {/* Títulos dos núcleos por cima das linhas (a seta passa por baixo, o nome continua legível) */}
+      {board.groups.map((g) => {
+        const titleW = Math.min(g.w - 16, g.name.length * 8 + 22);
+        return (
+          <g key={`tt${g.key}`} pointerEvents="none">
+            <rect x={g.x + 8} y={g.y + 7} width={titleW} height={18} fill="#F5D547" stroke="#231F20" strokeWidth={0.8} />
+            <rect x={g.x + 8} y={g.y + 7} width={5} height={18} fill={g.color} />
+            <text x={g.x + 17} y={g.y + 20} fontSize={11} fontWeight={800} fill="#0B0B0C">{g.name}</text>
+          </g>
+        );
+      })}
       {/* Cartões */}
       {board.groups.flatMap((g) => g.cards.map((c) => ({ g, c }))).sort((a, b) => Number(a.c.targetId === (drag?.id ?? mv?.id)) - Number(b.c.targetId === (drag?.id ?? mv?.id))).map(({ g, c }) => {
         const t = byId.get(c.targetId)!; const p = people.get(c.targetId);
@@ -212,7 +219,8 @@ export function OrgBoard({ targets, links, groups: custom, autoLinks = [], peopl
             onClick={!interactive ? () => onSelect?.(t) : undefined} onDoubleClick={() => onOpen?.(t)}>
             {placing && <rect x={bx - 4} y={by - 4} width={CARD_W + 8} height={CARD_H + 8} rx={4} fill="none" stroke="#2F5D7C" strokeWidth={2.5} strokeDasharray="6 3" />}
             {(sel || over) && <rect x={bx - 4} y={by - 4} width={CARD_W + 8} height={CARD_H + 8} rx={4} fill="none" stroke={over ? (dragMode === "vinculo" ? "#2E6B3A" : "#9B8A5C") : "#0B0B0C"} strokeWidth={over ? 3 : 2} strokeDasharray={over ? "6 3" : undefined} />}
-            <rect x={bx} y={by} width={CARD_W} height={CARD_H} fill="#FFFFFF" fillOpacity={0.01} />
+            {/* Fundo opaco: linha que cruza o cartão passa por baixo e não cobre foto nem nome */}
+            <rect x={bx} y={by} width={CARD_W} height={CARD_H} rx={3} fill="#FFFFFF" />
             <rect x={bx + 18} y={by + 7} width={76} height={92} rx={3} fill="#EDE7D6" stroke={color} strokeWidth={2} strokeDasharray={p?.unknown ? "4 3" : undefined} />
             {p?.photo ? <image href={p.photo} x={bx + 19} y={by + 8} width={74} height={90} preserveAspectRatio="xMidYMid slice" clipPath={`url(#ph-${c.targetId})`} />
               : p?.unknown ? <text x={bx + 56} y={by + 66} textAnchor="middle" fontSize={44} fontWeight={800} fill="#B9B09A">?</text>
