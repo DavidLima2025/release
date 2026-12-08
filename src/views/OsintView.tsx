@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ExternalLink, Globe2, Loader2, Search, ShieldAlert, Star } from "lucide-react";
-import { Card, CardContent, SectionHeader } from "../components/ui/card";
+import { ExternalLink, Loader2, Search, ShieldAlert, Star } from "lucide-react";
+import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
@@ -65,8 +65,7 @@ export function OsintView() {
 
   return (
     <div className="space-y-4">
-      <SectionHeader icon={Globe2} title="OSINT · fontes abertas do Brasil"
-        subtitle={`${dados.meta.total} fontes públicas organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`} />
+      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
 
       <div className="flex gap-2 rounded-sm border border-[#C0201A]/30 bg-[#C0201A]/5 p-3 text-xs text-pm-ink">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#C0201A]" />
