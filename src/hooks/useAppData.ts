@@ -273,15 +273,18 @@ export function useAppData(notify: Notify) {
         .filter((path) => path && !/^https?:\/\//i.test(path));
       const now = Date.now();
       const missing = [...new Set(stored)].filter((path) => !signedAt.current[path] || now - signedAt.current[path] > 20 * 60 * 1000);
-      for (let i = 0; i < missing.length; i += 100) {
-        const chunk = missing.slice(i, i + 100);
+      // Libera a tela assim que os dados chegam: as URLs das fotos são assinadas em segundo plano,
+      // em paralelo, e as imagens aparecem conforme ficam prontas (antes isso travava a entrada).
+      setLoading(false);
+      const chunks: string[][] = [];
+      for (let i = 0; i < missing.length; i += 100) chunks.push(missing.slice(i, i + 100));
+      await Promise.all(chunks.map(async (chunk) => {
         const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(chunk, SIGN_SECONDS);
-        if (signed?.length) {
-          const next: Record<string, string> = {};
-          signed.forEach((item: any) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
-          setSignedUrls((current) => ({ ...current, ...next }));
-        }
-      }
+        if (!signed?.length) return;
+        const next: Record<string, string> = {};
+        signed.forEach((item: any) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
+        setSignedUrls((current) => ({ ...current, ...next }));
+      }));
     } catch (error) {
       console.error(error);
       notify("Falha de conexão com o Supabase.", "error");
