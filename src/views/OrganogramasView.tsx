@@ -102,10 +102,10 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-      <aside className="space-y-3">
+    <div className="space-y-4">
+      <div className="space-y-3">
         <div className="space-y-2 rounded-sm border border-pm-line bg-white p-3">
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Buscar alvo nos organogramas" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+          <div className="relative max-w-md"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Buscar alvo nos organogramas" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
           {found.length > 0 && (
             <div className="max-h-44 space-y-0.5 overflow-auto">
               {found.map(({ r, t }) => (
@@ -121,17 +121,17 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
 
         <div className="rounded-sm border border-pm-line bg-white p-3">
           <p className="pm-label">Organogramas ({withTargets.length})</p>
-          {withTargets.length > 1 && (
-            <button type="button" onClick={() => choose("all")} className={`mb-1.5 flex w-full items-center gap-2 rounded-sm border p-2 text-left text-sm font-black uppercase ${current === "all" ? "border-pm-gold bg-pm-gold/15" : "border-pm-line bg-white hover:border-pm-gold"}`}>
-              <Layers className="h-4 w-4 shrink-0" />Ver todos juntos
-            </button>
-          )}
-          <div className="max-h-[52vh] space-y-1.5 overflow-auto">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {withTargets.length > 1 && (
+              <button type="button" onClick={() => choose("all")} className={`flex w-[150px] shrink-0 flex-col justify-center gap-1 rounded-sm border p-2 text-left text-sm font-black uppercase ${current === "all" ? "border-pm-gold bg-pm-gold/15" : "border-pm-line bg-white hover:border-pm-gold"}`}>
+                <Layers className="h-4 w-4 shrink-0" />Ver todos juntos
+              </button>
+            )}
             {rows.map((r) => {
               const on = current === r.inv.id;
               return (
                 <button key={r.inv.id} type="button" disabled={!r.targets.length} onClick={() => choose(r.inv.id)}
-                  className={`block w-full rounded-sm border p-2 text-left ${on ? "border-pm-gold bg-pm-gold/15" : "border-pm-line bg-white hover:border-pm-gold"} ${r.targets.length ? "" : "cursor-not-allowed opacity-50"}`}>
+                  className={`w-[210px] shrink-0 rounded-sm border p-2 text-left ${on ? "border-pm-gold bg-pm-gold/15" : "border-pm-line bg-white hover:border-pm-gold"} ${r.targets.length ? "" : "cursor-not-allowed opacity-50"}`}>
                   <p className="text-[10px] font-bold uppercase text-pm-muted">{r.inv.code}{r.inv.status !== "Em andamento" ? ` · ${r.inv.status}` : ""}</p>
                   <p className="truncate text-sm font-black uppercase leading-tight">{r.inv.title}</p>
                   <p className="text-xs text-pm-muted">{r.targets.length ? `${r.targets.length} alvo(s) · ${r.nuclei} núcleo(s)${r.arrested ? ` · ${r.arrested} preso(s)` : ""}` : "sem alvos no dossiê"}</p>
@@ -146,9 +146,9 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
           <div className="rounded-sm border border-pm-line bg-white p-3">
             <p className="pm-label">Alvos em mais de uma investigação ({crossings.length})</p>
             <p className="mb-1.5 text-[11px] text-pm-muted">É o que liga um organograma ao outro. Clique na investigação para ir até ele.</p>
-            <div className="max-h-56 space-y-1.5 overflow-auto">
+            <div className="flex gap-3 overflow-x-auto pb-1">
               {crossings.slice(0, 20).map((c) => (
-                <div key={c.authorId} className="text-xs">
+                <div key={c.authorId} className="w-[200px] shrink-0 text-xs">
                   <p className="truncate font-black uppercase">{c.name}</p>
                   <div className="flex flex-wrap gap-1">
                     {c.at.map(({ inv, target }) => (
@@ -161,7 +161,7 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
             </div>
           </div>
         )}
-      </aside>
+      </div>
 
       <div className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center gap-2 rounded-sm bg-pm-cream/70 px-2 py-1.5 text-xs">
