@@ -1,0 +1,23 @@
+name: Dist para teste
+on:
+  push:
+    branches: [dist-test-src]
+permissions:
+  contents: write
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-fund
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://qbfnipyspntxnkvtddzm.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_d44kahs-8vhEm9KZ2BfNdQ_NXbGAz1M
+      - run: |
+          rm -rf dist/models dist/ort
+          cd dist && git init -q && git checkout -q -b dist-test && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m dist
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dist-test
