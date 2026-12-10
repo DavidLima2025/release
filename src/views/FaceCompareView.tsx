@@ -171,7 +171,9 @@ export function FaceCompareView({ data }: { data: AppData }) {
       const base = (side.name || "foto").replace(/\.[a-z0-9]+$/i, "").slice(0, 60) || "foto";
       file = new File([blob], `${base}-${Date.now()}.${ext}`, { type });
     } catch { window.alert("Não foi possível ler a foto para salvar."); return; }
-    const ok = await data.uploadAuthorFile(au, file, "photo", { category: "perfil", description: `Anexada pela comparação facial · índice ${score}% (${v!.label.toLowerCase()}).` });
+    // Vira capa só quando o alvo ainda não tem foto de perfil (não mexe numa capa existente).
+    const semCapa = !data.authorPhotos.some((p) => p.authorId === au.id && (p.category || "perfil") === "perfil");
+    const ok = await data.uploadAuthorFile(au, file, "photo", { category: "perfil", cover: semCapa, description: `Anexada pela comparação facial · índice ${score}% (${v!.label.toLowerCase()}).` });
     if (ok) setSaved(au.name);
   }
 
