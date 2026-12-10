@@ -160,9 +160,18 @@ export function FaceCompareView({ data }: { data: AppData }) {
     const url = URL.createObjectURL(f); const l = document.createElement("a"); l.href = url; l.download = f.name; l.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
   async function saveTo(au: Author) {
-    const f = await resultImage(); if (!f) return;
-    const other = au.id === a.author?.id ? b.name : a.name;
-    const ok = await data.uploadAuthorFile(au, f, "photo", { category: "levantamento", description: `Comparação facial com ${other || "outra foto"}: índice ${score}% (${v!.label.toLowerCase()}).` });
+    // Salva a FOTO INTEIRA do lado comparado (não o recorte do rosto) em "Fotos do alvo".
+    const side = au.id === a.author?.id ? b : a;
+    const src = side.original || side.url; if (!src) return;
+    let file: File;
+    try {
+      const blob = await fetch(src).then((r) => r.blob());
+      const type = (blob.type || "").startsWith("image/") ? blob.type : "image/jpeg";
+      const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+      const base = (side.name || "foto").replace(/\.[a-z0-9]+$/i, "").slice(0, 60) || "foto";
+      file = new File([blob], `${base}-${Date.now()}.${ext}`, { type });
+    } catch { window.alert("Não foi possível ler a foto para salvar."); return; }
+    const ok = await data.uploadAuthorFile(au, file, "photo", { category: "perfil", description: `Anexada pela comparação facial · índice ${score}% (${v!.label.toLowerCase()}).` });
     if (ok) setSaved(au.name);
   }
 
@@ -269,9 +278,9 @@ export function FaceCompareView({ data }: { data: AppData }) {
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Button size="sm" onClick={download}><Download />Baixar resultado (imagem)</Button>
-                  {[a.author, b.author].filter(Boolean).map((au) => <Button key={au!.id} size="sm" variant="gold" onClick={() => saveTo(au!)}><Camera />Salvar no card de {au!.name.split(" ")[0]} (levantamento)</Button>)}
+                  {[a.author, b.author].filter(Boolean).map((au) => <Button key={au!.id} size="sm" variant="gold" onClick={() => saveTo(au!)}><Camera />Salvar foto no card de {au!.name.split(" ")[0]}</Button>)}
                 </div>
-                {saved && <p className="text-xs font-semibold text-status-done">Salvo nas fotos de levantamento de {saved}.</p>}
+                {saved && <p className="text-xs font-semibold text-status-done">Foto salva em “Fotos do alvo” de {saved}.</p>}
               </div>
             </div>
           </CardContent>
