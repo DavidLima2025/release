@@ -5,15 +5,10 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import type { AppData } from "../hooks/useAppData";
 import { matchesText, type Author } from "../lib/domain";
-import { detectAnyOrientation, faceDistance, loadFaceApi, similarity, verdict, type FaceFound } from "../lib/face";
+import { detectAnyOrientation, loadFaceApi, type FaceFound } from "../lib/face";
 import { arcEmbedding, arcIndex, arcVerdict, cosine, loadArc } from "../lib/arcface";
 import { indexPhoto, loadIndexed, searchFaces, type IndexedRow, type SearchHit } from "../lib/faceIndex";
 
-type Engine = "dlib" | "arc";
-const ENGINES: { id: Engine; name: string; desc: string }[] = [
-  { id: "dlib", name: "Padrão · face-api", desc: "Leve (poucos MB) e rápido. Bom em foto de frente e boa; mais fraco em foto de lado, baixa qualidade ou rosto inclinado." },
-  { id: "arc", name: "buffalo_l · ArcFace ResNet-50", desc: "Modelo mais forte (InsightFace), melhor em foto difícil. Na primeira vez baixa o modelo (cerca de 170 MB) e guarda no aparelho; depois abre rápido. Cada comparação demora alguns segundos." },
-];
 const mb = (n: number) => (n / 1_000_000).toFixed(n >= 100_000_000 ? 0 : 1);
 
 type Side = {
@@ -35,7 +30,6 @@ export function FaceCompareView({ data }: { data: AppData }) {
   const [model, setModel] = useState<"" | "carregando" | "ok" | "erro">("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
-  const [engine, setEngine] = useState<Engine>(() => { try { return localStorage.getItem("faceEngine") === "arc" ? "arc" : "dlib"; } catch { return "dlib"; } });
   const [arc, setArc] = useState<{ status: "" | "baixando" | "iniciando" | "pronto" | "erro"; loaded: number; total: number; cached: boolean; saved: boolean | null; msg: string }>({ status: "", loaded: 0, total: 0, cached: false, saved: null, msg: "" });
   const [sim, setSim] = useState<number | null>(null);
   const [calc, setCalc] = useState(false);
@@ -57,10 +51,8 @@ export function FaceCompareView({ data }: { data: AppData }) {
     }).then(() => setArc((x) => ({ ...x, status: "pronto" })))
       .catch((e) => { console.error(e); setArc((x) => ({ ...x, status: "erro", msg: String(e?.message || e) })); });
   }
-  const pickEngine = (e: Engine) => { setEngine(e); try { localStorage.setItem("faceEngine", e); } catch { /* ok */ } };
-  useEffect(() => { if (engine === "arc" && arc.status === "") startArc(); }, [engine]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A busca na base usa sempre o buffalo_l.
-  useEffect(() => { if (mode === "buscar" && arc.status === "") startArc(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // O buffalo_l é o único modelo: começa a carregar assim que a tela abre.
+  useEffect(() => { if (arc.status === "") startArc(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (which: "a" | "b", v: Side) => (which === "a" ? setA(v) : setB(v));
 
@@ -93,7 +85,7 @@ export function FaceCompareView({ data }: { data: AppData }) {
   async function compareHit(hit: SearchHit) {
     const au = data.authors.find((x) => x.id === hit.authorId); const ph = data.authorPhotos.find((x) => x.id === hit.photoId);
     if (!au || !ph) { window.alert("Esse alvo ou foto não está mais na base."); return; }
-    pickMode("comparar"); pickEngine("arc"); setBusy(true);
+    pickMode("comparar"); setBusy(true);
     try {
       const blob = await fetch(data.getIntelFileUrl(ph.filePath)).then((r) => r.blob());
       await load("b", URL.createObjectURL(blob), au.name, au);
@@ -103,20 +95,18 @@ export function FaceCompareView({ data }: { data: AppData }) {
   }
 
   const fa = a.faces[a.pick]; const fb = b.faces[b.pick];
-  const dist = fa && fb ? faceDistance(fa.emb, fb.emb) : null;
-  const rawDist = fa && fb ? faceDistance(fa.descriptor, fb.descriptor) : null;
   const hard = !!fa && !!fb && (fa.warnings.length > 0 || fb.warnings.length > 0);
   type Res = { key: string; score: number; v: { label: string; tone: "done" | "risk" | "late" | "muted" }; engineName: string; value: string; imageNote: string };
-  const res: Res | null = engine === "arc"
-    ? (sim !== null ? { key: `arc:${sim.toFixed(3)}`, score: arcIndex(sim), v: arcVerdict(sim, hard), engineName: "buffalo_l (ArcFace ResNet-50)", value: `semelhança de cosseno ${sim.toFixed(3)}`, imageNote: `Semelhança de cosseno ${sim.toFixed(3)} (ponto de decisão usual ≈ 0,30–0,35)` } : null)
-    : (dist !== null ? { key: `dlib:${dist.toFixed(3)}`, score: similarity(dist), v: verdict(dist, hard), engineName: "face-api (padrão)", value: `distância ${dist.toFixed(3)}`, imageNote: `Distância ${dist.toFixed(3)} (limiar do modelo 0,60)` } : null);
+  const res: Res | null = sim !== null
+    ? { key: `arc:${sim.toFixed(3)}`, score: arcIndex(sim), v: arcVerdict(sim, hard), engineName: "buffalo_l (ArcFace ResNet-50)", value: `semelhança de cosseno ${sim.toFixed(3)}`, imageNote: `Semelhança de cosseno ${sim.toFixed(3)} (ponto de decisão usual ≈ 0,30–0,35)` }
+    : null;
   const v = res ? res.v : null;
   const score = res ? res.score : null;
   const toneCls: Record<string, string> = { done: "bg-status-done text-white", risk: "bg-status-risk text-white", late: "bg-status-late text-white", muted: "bg-pm-sand text-pm-ink" };
 
   // buffalo_l: lê os dois rostos (alinhados e espelhados) e calcula o cosseno.
   useEffect(() => {
-    if (engine !== "arc" || arc.status !== "pronto" || !fa || !fb || !a.img || !b.img) { setSim(null); setCalc(false); return; }
+    if (arc.status !== "pronto" || !fa || !fb || !a.img || !b.img) { setSim(null); setCalc(false); return; }
     let dead = false; setCalc(true);
     (async () => {
       try { const ea = await arcEmbedding(a.img!, fa); const eb = await arcEmbedding(b.img!, fb); if (!dead) setSim(cosine(ea, eb)); }
@@ -124,12 +114,11 @@ export function FaceCompareView({ data }: { data: AppData }) {
       finally { if (!dead) setCalc(false); }
     })();
     return () => { dead = true; };
-  }, [engine, arc.status, fa, fb, a.img, b.img]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arc.status, fa, fb, a.img, b.img]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!res) return;
-    const extra = engine === "arc" ? (dist !== null ? `; padrão: distância ${dist.toFixed(3)}` : "") : (rawDist !== null ? `; sem alinhar ${rawDist.toFixed(3)}` : "");
-    data.addAudit("Comparação facial", `${a.name || "foto A"} × ${b.name || "foto B"} [${res.engineName}]: índice ${res.score}% (${res.value}${extra}).`);
+    data.addAudit("Comparação facial", `${a.name || "foto A"} × ${b.name || "foto B"} [${res.engineName}]: índice ${res.score}% (${res.value}).`);
   }, [res?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Junta as duas fotos (rostos recortados) com o resultado numa imagem. */
@@ -195,7 +184,7 @@ export function FaceCompareView({ data }: { data: AppData }) {
               {arc.status === "erro" && (
                 <div className="rounded-sm bg-status-late/10 p-3">
                   <p className="font-semibold text-status-late">Não foi possível usar o buffalo_l. {arc.msg}</p>
-                  <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={startArc}>Tentar de novo</Button><Button size="sm" variant="ghost" onClick={() => pickEngine("dlib")}>Voltar ao modelo padrão</Button></div>
+                  <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={startArc}>Tentar de novo</Button></div>
                 </div>
               )}
               <p className="text-[11px] text-pm-muted">O modelo é baixado do Hugging Face (as fotos não são enviadas). É um modelo do InsightFace, de licença só para pesquisa não comercial: confirme o enquadramento antes de uso operacional. Os limiares do índice são iniciais e devem ser ajustados com testes reais.</p>
@@ -226,28 +215,17 @@ export function FaceCompareView({ data }: { data: AppData }) {
       ) : (<>
       <Card>
         <CardContent>
-          <SectionHeader icon={ScanFace} title="Modelo de comparação" />
-          <div role="radiogroup" aria-label="Modelo de comparação" className="grid gap-3 md:grid-cols-2">
-            {ENGINES.map((e) => (
-              <button key={e.id} type="button" role="radio" aria-checked={engine === e.id} onClick={() => pickEngine(e.id)}
-                className={`rounded-sm border-2 p-3 text-left text-sm transition-colors ${engine === e.id ? "border-pm-gold bg-pm-cream/60" : "border-pm-line hover:border-pm-gold/60"}`}>
-                <span className="flex items-center gap-2">
-                  <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${engine === e.id ? "border-pm-gold" : "border-pm-line"}`}>{engine === e.id && <span className="h-2 w-2 rounded-full bg-pm-gold" />}</span>
-                  <b className="uppercase">{e.name}</b>
-                </span>
-                <span className="mt-1 block text-xs text-pm-muted">{e.desc}</span>
-              </button>
-            ))}
-          </div>
-          {engine === "arc" && arcInfo}
+          <SectionHeader icon={ScanFace} title="Modelo: buffalo_l · ArcFace ResNet-50" />
+          <p className="text-xs text-pm-muted">Modelo forte do InsightFace, bom inclusive em foto difícil. Na primeira vez baixa o modelo (cerca de 170 MB) e guarda no aparelho; depois abre rápido. Cada comparação demora alguns segundos.</p>
+          {arcInfo}
         </CardContent>
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">{slot("a", a)}{slot("b", b)}</div>
 
-      {engine === "arc" && a.status === "pronto" && b.status === "pronto" && !res && (
+      {a.status === "pronto" && b.status === "pronto" && !res && (
         <p className="flex items-center gap-2 text-sm text-pm-muted">
-          {arc.status === "erro" ? <span className="font-semibold text-status-late">buffalo_l indisponível — veja o aviso acima ou volte ao modelo padrão.</span>
+          {arc.status === "erro" ? <span className="font-semibold text-status-late">buffalo_l indisponível — veja o aviso acima e tente de novo.</span>
             : <><Loader2 className="h-4 w-4 animate-spin" />{calc ? "Lendo os rostos com o buffalo_l…" : "Aguardando o modelo buffalo_l ficar pronto…"}</>}
         </p>
       )}
@@ -268,13 +246,8 @@ export function FaceCompareView({ data }: { data: AppData }) {
                 </div>
                 <div className="flex justify-between text-[10px] font-bold uppercase text-pm-muted"><span>diferentes</span><span>inconclusivo</span><span>mesma pessoa</span></div>
                 <p className="text-xs font-bold uppercase tracking-wider text-pm-muted">Modelo: {res.engineName}</p>
-                {engine === "arc" ? (<>
-                  <p className="text-xs text-pm-muted">Semelhança entre as "impressões" dos rostos (cosseno): <b>{sim!.toFixed(3)}</b> (quanto maior, mais parecidos; o ponto de decisão usual deste tipo de modelo fica perto de 0,30–0,35).</p>
-                  <p className="text-[11px] text-pm-muted">Rostos alinhados pelos olhos, nariz e boca e comparados também espelhados.{dist !== null ? <> Para comparar, o modelo padrão deu distância <b>{dist.toFixed(3)}</b> ({similarity(dist)}%).</> : null}</p>
-                </>) : (<>
-                  <p className="text-xs text-pm-muted">Distância entre as "impressões" dos rostos: <b>{dist!.toFixed(3)}</b> (quanto menor, mais parecidos; limiar usual do modelo: 0,60).</p>
-                  <p className="text-[11px] text-pm-muted">{fa!.aligned && fb!.aligned ? <>Rostos endireitados pela linha dos olhos e comparados também espelhados. Sem esse ajuste a distância seria <b>{rawDist!.toFixed(3)}</b>.</> : <>Não foi possível endireitar {fa!.aligned ? "o rosto B" : fb!.aligned ? "o rosto A" : "os rostos"}; usada a leitura direta do modelo{rawDist !== null ? ` (${rawDist.toFixed(3)})` : ""}.</>}</p>
-                </>)}
+                <p className="text-xs text-pm-muted">Semelhança entre as "impressões" dos rostos (cosseno): <b>{sim!.toFixed(3)}</b> (quanto maior, mais parecidos; o ponto de decisão usual deste tipo de modelo fica perto de 0,30–0,35).</p>
+                <p className="text-[11px] text-pm-muted">Rostos alinhados pelos olhos, nariz e boca e comparados também espelhados.</p>
                 {[...fa!.warnings.map((w) => `Foto A: ${w}`), ...fb!.warnings.map((w) => `Foto B: ${w}`)].length > 0 && (
                   <p className="rounded-sm bg-status-risk/10 px-2 py-1 text-xs font-semibold text-status-risk">Atenção à qualidade — {[...fa!.warnings.map((w) => `A: ${w}`), ...fb!.warnings.map((w) => `B: ${w}`)].join("; ")}. Com foto assim a leitura piora mesmo para a mesma pessoa: o resultado é menos confiável e "diferentes" só vale com folga grande.</p>
                 )}
