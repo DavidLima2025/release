@@ -155,7 +155,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
           </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </header>
-        {children}
+        <div key={view} className="anim-fade">{children}</div>
         <PmFooterRule />
       </main>
     </div>

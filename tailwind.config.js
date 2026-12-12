@@ -10,6 +10,7 @@ export default {
           gold: "#9B8A5C",
           "gold-dark": "#7A6C45",
           "gold-light": "#CFC29B",
+          brass: "#B3903F",
           cream: "#F3F0E7",
           sand: "#E9E4D6",
           line: "#D8D0BA",

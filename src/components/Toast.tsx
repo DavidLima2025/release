@@ -20,7 +20,7 @@ export function ToastStack({ toasts }: { toasts: Toast[] }) {
       {toasts.map((toast) => {
         const Icon = toast.tone === "error" ? AlertTriangle : toast.tone === "info" ? Info : CheckCircle2;
         return (
-          <div key={toast.id} className={`pointer-events-auto flex items-start gap-3 rounded-sm border-l-4 bg-pm-black px-4 py-3 text-sm font-semibold text-white shadow-2xl ${toast.tone === "error" ? "border-status-late" : "border-pm-gold"}`}>
+          <div key={toast.id} className={`anim-toast pointer-events-auto flex items-start gap-3 rounded-sm border-l-4 bg-pm-black px-4 py-3 text-sm font-semibold text-white shadow-2xl ${toast.tone === "error" ? "border-status-late" : "border-pm-gold"}`}>
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${toast.tone === "error" ? "text-red-300" : "text-pm-gold-light"}`} />
             <span>{toast.text}</span>
           </div>

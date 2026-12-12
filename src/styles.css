@@ -27,9 +27,9 @@
   /* Título no estilo "TÍTULO DO SLIDE" */
   .pm-title { @apply font-display text-2xl font-black uppercase leading-none tracking-tight text-pm-black md:text-3xl; }
   /* Subtítulo no estilo "SUBTÍTULO DO SLIDE" */
-  .pm-subtitle { @apply mt-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-pm-muted; }
-  .pm-eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.22em] text-pm-gold-dark; }
-  .pm-heading { @apply font-display text-base font-black uppercase tracking-tight text-pm-black; }
+  .pm-subtitle { @apply mt-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-pm-muted; }
+  .pm-eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.14em] text-pm-gold-dark; }
+  .pm-heading { @apply font-display text-base font-bold tracking-tight text-pm-black; }
 
   .pm-panel { @apply rounded-sm border border-pm-line bg-white/80 shadow-panel; }
   .pm-panel-dark { @apply rounded-sm border border-white/10 bg-pm-black text-white; }
@@ -59,6 +59,33 @@
   .skew-tab { transform: skewX(-18deg); }
   .skew-tab > * { transform: skewX(18deg); }
   .text-balance { text-wrap: balance; }
+
+  /* Movimento: suavidade padrão do site. Curvas e durações curtas. */
+  @keyframes pmFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pmRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes pmPop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes pmSlideRight { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  .anim-fade { animation: pmFade .18s ease-out both; }
+  .anim-rise { animation: pmRise .28s cubic-bezier(.2,.7,.2,1) both; }
+  .anim-pop { animation: pmPop .2s cubic-bezier(.2,.7,.2,1) both; }
+  .anim-toast { animation: pmSlideRight .24s cubic-bezier(.2,.7,.2,1) both; }
+  /* Entrada em cascata (ex.: grade de alvos no 1º carregamento). */
+  .anim-stagger > * { animation: pmRise .34s cubic-bezier(.2,.7,.2,1) both; }
+  .anim-stagger > *:nth-child(1){animation-delay:.02s} .anim-stagger > *:nth-child(2){animation-delay:.05s}
+  .anim-stagger > *:nth-child(3){animation-delay:.08s} .anim-stagger > *:nth-child(4){animation-delay:.11s}
+  .anim-stagger > *:nth-child(5){animation-delay:.14s} .anim-stagger > *:nth-child(6){animation-delay:.17s}
+  .anim-stagger > *:nth-child(7){animation-delay:.20s} .anim-stagger > *:nth-child(8){animation-delay:.23s}
+  .anim-stagger > *:nth-child(n+9){animation-delay:.26s}
+}
+
+/* Acessibilidade: quem pede menos movimento vê tudo estático. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {
