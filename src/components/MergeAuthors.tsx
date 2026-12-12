@@ -158,7 +158,7 @@ export function MergeModal({ open, authors, data, onClose, onDone }: Props) {
                     {ph[0] ? <img src={data.getIntelFileUrl(ph[0].filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-7 w-7 text-pm-muted" />}
                   </div>
                   <div className="min-w-0 flex-1 text-xs">
-                    <p className="truncate text-sm font-black uppercase">{a.name}</p>
+                    <p className="truncate text-sm font-bold">{a.name}</p>
                     <p className="truncate text-pm-muted">{a.document || "sem documento"}</p>
                     <p className="text-pm-muted">{folderName(a.categoryId)} · {ph.length} foto(s) · {reportsOf(a.id)} arquivo(s)</p>
                     {a.birthDate && <p className="text-pm-muted">Nasc. {formatBR(a.birthDate)}</p>}
@@ -231,7 +231,7 @@ export function DuplicatesModal({ open, data, onClose, onMerge }: { open: boolea
           {groups.map((g) => (
             <div key={g.authors.map((a) => a.id).join("-")} className="flex flex-wrap items-center gap-3 rounded-sm border border-pm-line bg-white p-3">
               <div className="min-w-0 flex-1">
-                <p className="font-black uppercase">{g.authors[0].name}{g.authors.some((a) => !same(a.name, g.authors[0].name)) ? " …" : ""}</p>
+                <p className="font-bold">{g.authors[0].name}{g.authors.some((a) => !same(a.name, g.authors[0].name)) ? " …" : ""}</p>
                 <p className="text-xs text-pm-muted">{g.authors.length} cadastros · {g.reason}</p>
                 <div className="mt-1 flex flex-wrap gap-1">{g.authors.map((a) => <Badge key={a.id}>{a.name.split(" ")[0]} · {a.document || "sem doc."}</Badge>)}</div>
               </div>

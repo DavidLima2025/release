@@ -444,7 +444,7 @@ function FaceSearch({ data, q, slot, arcReady, arcInfo, onCompare }: {
                       <span className="w-5 shrink-0 text-center text-xs font-black text-pm-muted">{i + 1}</span>
                       {ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-sm bg-pm-black object-cover" /> : <span className="h-16 w-16 shrink-0 rounded-sm bg-pm-line" />}
                       <div className="min-w-0 flex-1">
-                        <p className="font-black uppercase [overflow-wrap:anywhere]">{au?.name || "Alvo removido"}{au?.alias ? <span className="font-semibold normal-case text-pm-muted"> ("{au.alias}")</span> : null}</p>
+                        <p className="font-bold [overflow-wrap:anywhere]">{au?.name || "Alvo removido"}{au?.alias ? <span className="font-semibold normal-case text-pm-muted"> ("{au.alias}")</span> : null}</p>
                         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded-sm px-1.5 py-0.5 font-black uppercase ${toneCls[v.tone]}`}>{v.label}</span><span className="text-pm-muted">cosseno {h.similarity.toFixed(3)}</span></p>
                       </div>
                       <div className="grid shrink-0 justify-items-end gap-1">

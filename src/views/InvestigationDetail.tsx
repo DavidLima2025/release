@@ -476,7 +476,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
         <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#7A6C45]" checked={on || inside} disabled={inside} readOnly tabIndex={-1} />
         <div className="grid h-11 w-9 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-4 w-4 text-pm-muted" />}</div>
         <div className="min-w-0 flex-1 text-xs">
-          <p className="truncate text-[13px] font-black uppercase leading-tight">{a.name}</p>
+          <p className="truncate text-[13px] font-bold leading-tight">{a.name}</p>
           <p className="truncate text-pm-muted">{[a.alias && `"${a.alias}"`, a.document, folderName(a.categoryId)].filter(Boolean).join(" · ") || "—"}</p>
           {extra}
         </div>
@@ -676,7 +676,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
                     <button type="button" aria-expanded={isOpen} onClick={() => { if (!isOpen) setSelected(t.id); toggleRow(t.id); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                       <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{photo ? <img src={data.getIntelFileUrl(photo.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-5 w-5 text-pm-muted" />}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-black uppercase leading-tight [overflow-wrap:anywhere]">{a ? a.name : t.label || "NÃO IDENTIFICADO"}{status && <span className="ml-2 rounded-sm bg-pm-black px-1.5 py-0.5 align-middle text-[10px] text-pm-gold-light">{status}</span>}{!a && <span className="ml-2 rounded-sm border border-pm-line px-1.5 py-0.5 align-middle text-[10px] text-pm-muted">não identificado</span>}</span>
+                        <span className="block font-bold leading-tight [overflow-wrap:anywhere]">{a ? a.name : t.label || "NÃO IDENTIFICADO"}{status && <span className="ml-2 rounded-sm bg-pm-black px-1.5 py-0.5 align-middle text-[10px] text-pm-gold-light">{status}</span>}{!a && <span className="ml-2 rounded-sm border border-pm-line px-1.5 py-0.5 align-middle text-[10px] text-pm-muted">não identificado</span>}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-pm-muted">
                           <span className="inline-flex items-center gap-1 font-bold text-pm-ink"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: ROLE_COLOR[t.role] || "#6B655A" }} />{t.role}</span>
                           <span>{levelOf(t) + 1}º grau</span>

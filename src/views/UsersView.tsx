@@ -134,7 +134,7 @@ export function UsersView({ data }: { data: AppData }) {
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-sm bg-pm-black font-black text-pm-gold-light">{(user.warName || user.name).slice(0, 2).toUpperCase()}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-black uppercase">{user.warName}</p>
+                        <p className="font-bold">{user.warName}</p>
                         <Badge tone={user.role === "Administrador" ? "dark" : user.role === "Gestor" ? "gold" : "default"}>{user.role}</Badge>
                         {isMain(user) && <Badge tone="gold"><ShieldCheck className="h-3 w-3" />Admin principal</Badge>}
                         {isSelf(user) && <Badge tone="todo">Você</Badge>}
