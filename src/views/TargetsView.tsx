@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as React from "react";
-import { Camera, Check, CheckSquare, Combine, Edit3, Eye, FolderInput, FolderOpen, Images, Inbox, Link2, MessageCircle, MoreVertical, Plus, ScanText, Search, Trash2, Upload, UserPlus, UserRound, X } from "lucide-react";
+import { Camera, Check, CheckSquare, ChevronDown, Combine, Edit3, Eye, FolderInput, FolderOpen, Images, Inbox, Link2, MessageCircle, MoreVertical, Plus, ScanText, Search, Trash2, Upload, UserPlus, UserRound, X } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, EmptyState, SectionHeader } from "../components/ui/card";
 import { Field, Input, Select, Textarea } from "../components/ui/input";
@@ -67,6 +67,8 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
   const [photo, setPhoto] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | null>(null);
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [folderFilter, setFolderFilter] = useState("");
   const [firstLoad, setFirstLoad] = useState(true);
   useEffect(() => { const t = window.setTimeout(() => setFirstLoad(false), 900); return () => window.clearTimeout(t); }, []);
 
@@ -156,41 +158,61 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
     { label: dupCount ? `Repetidos (${dupCount})` : "Repetidos", icon: Combine, onClick: () => setDupOpen(true) },
   ];
 
-  const chip = (id: string, label: string, total: number, folder?: AuthorCategory) => {
+  const currentFolderLabel = folderId === "all" ? "Todas" : folderId === "none" ? "Sem pasta" : folderName(folderId);
+  const currentFolderCount = folderId === "all" ? authors.length : folderId === "none" ? authors.filter(orphan).length : authors.filter((a) => a.categoryId === folderId).length;
+
+  const folderRow = (id: string, label: string, total: number, folder?: AuthorCategory) => {
     const active = folderId === id;
-    const dropKey = id;
     return (
       <div key={id}
-        onDragOver={(e) => { if (id !== "all") { e.preventDefault(); setDragOver(dropKey); } }} onDragLeave={() => setDragOver("")}
-        onDrop={(e) => id !== "all" && dropOn(e, id === "none" ? null : id)}
-        onContextMenu={(e) => folder && openFolderMenu(e, folder)}
-        className={`flex shrink-0 items-center rounded-sm border transition ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink hover:border-pm-gold"} ${dragOver === dropKey ? "ring-2 ring-pm-gold" : ""}`}>
-        <button type="button" onClick={() => { setFolderId(id); setSel(new Set()); setQuery(""); }} className="flex items-center gap-2 py-2 pl-3 pr-2 text-sm font-bold" title={folder?.description || label}>
-          <FolderOpen className={`h-4 w-4 ${active ? "text-pm-gold-light" : "text-pm-gold-dark"}`} />
-          <span className="max-w-[220px] truncate uppercase">{label}</span>
-          <span className={`rounded-sm px-1.5 text-[11px] ${active ? "bg-white/15 text-pm-gold-light" : "bg-pm-sand text-pm-muted"}`}>{total}</span>
+        onDragOver={(e) => { if (id !== "all") { e.preventDefault(); setDragOver(id); } }} onDragLeave={() => setDragOver("")}
+        onDrop={(e) => { if (id !== "all") { dropOn(e, id === "none" ? null : id); setFolderOpen(false); } }}
+        className={`group flex items-center ${dragOver === id ? "bg-pm-gold/20" : ""}`}>
+        <button type="button" onClick={() => { setFolderId(id); setSel(new Set()); setQuery(""); setFolderOpen(false); setFolderFilter(""); }}
+          className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-pm-cream ${active ? "font-bold text-pm-black" : "text-pm-ink"}`} title={folder?.description || label}>
+          <FolderOpen className={`h-4 w-4 shrink-0 ${active ? "text-pm-gold-dark" : "text-pm-muted"}`} />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span className={`shrink-0 rounded-sm px-1.5 text-[11px] font-bold ${active ? "bg-pm-gold-light text-pm-gold-dark" : "bg-pm-sand text-pm-muted"}`}>{total}</span>
         </button>
-        {folder && <button type="button" aria-label={`Opções da pasta ${label}`} onClick={(e) => openFolderMenu(e, folder)} className={`mr-1 grid h-7 w-6 place-items-center rounded-sm ${active ? "hover:bg-white/15" : "hover:bg-pm-sand"}`}><MoreVertical className="h-4 w-4" /></button>}
+        {folder && <button type="button" aria-label={`Opções da pasta ${label}`} onClick={(e) => openFolderMenu(e, folder)} className="mr-1 grid h-7 w-6 shrink-0 place-items-center rounded-sm text-pm-muted opacity-0 hover:bg-pm-sand group-hover:opacity-100 focus:opacity-100"><MoreVertical className="h-4 w-4" /></button>}
       </div>
     );
   };
 
   return (
     <div className="space-y-4">
-      {/* Barra de pastas */}
-      <div className="rounded-sm border border-pm-line bg-white p-2 shadow-panel">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1"
-          onWheel={(e) => { const el = e.currentTarget; if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; } }}>
-          {chip("all", "Todas", authors.length)}
-          {folders.map((f) => chip(f.id, f.name, authors.filter((a) => a.categoryId === f.id).length, f))}
-          {authors.some((a) => !a.categoryId || !folders.some((f) => f.id === a.categoryId)) && chip("none", "Sem pasta", authors.filter((a) => !a.categoryId || !folders.some((f) => f.id === a.categoryId)).length)}
-          <button type="button" onClick={() => setFolderModal({ open: true, folder: null })} className="flex shrink-0 items-center gap-1.5 rounded-sm border border-dashed border-pm-gold px-3 py-2 text-xs font-bold uppercase text-pm-gold-dark hover:bg-pm-cream"><Plus className="h-4 w-4" />Nova pasta</button>
-          <label className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-2 text-xs font-bold uppercase text-pm-muted hover:bg-pm-cream ${importing ? "pointer-events-none opacity-60" : ""}`} title="Importar JSON do Trello">
-            <Upload className="h-4 w-4" />{importing ? "Importando…" : "Trello"}
-            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { importTrello(e.target.files?.[0]); e.target.value = ""; }} />
-          </label>
+      {/* Seletor de pasta */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <button type="button" onClick={() => setFolderOpen((v) => !v)} aria-expanded={folderOpen}
+            className="flex items-center gap-2 rounded-sm border border-pm-line bg-white px-3 py-2 text-sm font-bold shadow-panel transition hover:border-pm-gold">
+            <FolderOpen className="h-4 w-4 text-pm-gold-dark" />
+            <span className="text-pm-muted">Pasta:</span>
+            <span className="max-w-[46vw] truncate text-pm-black sm:max-w-[240px]">{currentFolderLabel}</span>
+            <span className="shrink-0 rounded-sm bg-pm-sand px-1.5 text-[11px] font-bold text-pm-muted">{currentFolderCount}</span>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-pm-gold-dark transition ${folderOpen ? "rotate-180" : ""}`} />
+          </button>
+          {folderOpen && (<>
+            <div className="fixed inset-0 z-30" onClick={() => { setFolderOpen(false); setFolderFilter(""); }} />
+            <div className="anim-pop absolute left-0 top-full z-40 mt-1 w-[300px] max-w-[88vw] overflow-hidden rounded-sm border border-pm-line bg-white shadow-xl">
+              <div className="border-b border-pm-line p-2">
+                <div className="relative"><Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-pm-muted" /><Input autoFocus className="h-9 pl-8" placeholder="Filtrar pasta…" value={folderFilter} onChange={(e) => setFolderFilter(e.target.value)} /></div>
+              </div>
+              <div className="max-h-[320px] overflow-y-auto py-1">
+                {matchesText(["Todas"], folderFilter) && folderRow("all", "Todas", authors.length)}
+                {folders.filter((f) => matchesText([f.name], folderFilter)).map((f) => folderRow(f.id, f.name, authors.filter((a) => a.categoryId === f.id).length, f))}
+                {authors.some(orphan) && matchesText(["Sem pasta"], folderFilter) && folderRow("none", "Sem pasta", authors.filter(orphan).length)}
+                {folders.length === 0 && <p className="px-3 py-3 text-center text-xs text-pm-muted">Nenhuma pasta ainda.</p>}
+              </div>
+              <button type="button" onClick={() => { setFolderOpen(false); setFolderFilter(""); setFolderModal({ open: true, folder: null }); }} className="flex w-full items-center gap-2 border-t border-pm-line px-3 py-2.5 text-xs font-bold uppercase text-pm-gold-dark hover:bg-pm-cream"><Plus className="h-4 w-4" />Nova pasta</button>
+            </div>
+          </>)}
         </div>
-        <p className="px-1 text-[11px] text-pm-muted">Clique num card para as opções (ver ficha, editar, mover, apagar). Arraste cards até uma pasta para mover. Botão direito na pasta: renomear ou excluir.</p>
+        <label className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-pm-line bg-white px-3 py-2 text-xs font-bold uppercase text-pm-muted hover:border-pm-gold ${importing ? "pointer-events-none opacity-60" : ""}`} title="Importar JSON do Trello">
+          <Upload className="h-4 w-4" />{importing ? "Importando…" : "Trello"}
+          <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { importTrello(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        <p className="w-full text-[11px] text-pm-muted">Em “Pasta” você filtra por modalidade (com busca). No ⋮ de cada pasta dá pra renomear ou excluir. Clique num card para ver ficha, editar, mover ou apagar.</p>
       </div>
 
       <Card>
