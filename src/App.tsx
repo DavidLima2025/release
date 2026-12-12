@@ -41,11 +41,11 @@ const TITLES: Record<View, [string, string]> = {
   painel: ["Painel operacional", "Calendário e demandas do dia"],
   tarefas: ["Demandas", "Todas as demandas com filtros e pesquisa"],
   workflow: ["Workflow", "Etapas das demandas"],
-  investigacoes: ["Investigações", "Linhas de investigação e dossiês de inteligência"],
-  rede: ["Rede de vínculos", "Organogramas das investigações: quem comanda, quem faz o quê e quem aparece em mais de uma"],
+  investigacoes: ["Levantamentos de inteligência", "Linhas de levantamento de inteligência e dossiês"],
+  rede: ["Rede de vínculos", "Organogramas dos levantamentos de inteligência: quem comanda, quem faz o quê e quem aparece em mais de uma"],
   osint: ["Osint", "Fontes abertas do Brasil para pesquisa (OSINT Brazuca)"],
   faces: ["Comparar faces", "Semelhança entre os rostos de duas fotos (auxílio à análise)"],
-  mapa: ["Mapa criminal", "Fatos de todas as investigações, com filtros e análises espaciais"],
+  mapa: ["Mapa criminal", "Fatos de todos os levantamentos de inteligência, com filtros e análises espaciais"],
   dashboard: ["Dashboard", "Indicadores de produtividade e prazos"],
   alvos: ["Banco de alvos", "Autores e suspeitos por modalidade"],
   usuarios: ["Usuários", "Cadastro e perfis de acesso"],
@@ -119,7 +119,7 @@ function AuthenticatedApp() {
       <Button variant="primary" onClick={() => openCreate(selectedDate)}><Plus />Nova demanda</Button>
     </>
   ) : current === "investigacoes" && !openInvestigation ? (
-    <Button variant="primary" onClick={() => setNewInvestigationOpen(true)}><FolderLock />Nova investigação</Button>
+    <Button variant="primary" onClick={() => setNewInvestigationOpen(true)}><FolderLock />Novo levantamento de inteligência</Button>
   ) : undefined;
 
   const submitTask = async (values: any, file?: File | null) => {

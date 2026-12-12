@@ -1,4 +1,4 @@
-// Dossiê da investigação em PDF: organograma (com fotos), relação de alvos e vínculos,
+// Dossiê do levantamento de inteligência em PDF: organograma (com fotos), relação de alvos e vínculos,
 // e ao final a ficha de qualificação de cada alvo. Gerado no navegador com pdf-lib.
 import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from "pdf-lib";
 import { layoutOrganogram, ROLE_COLOR, type InvestigationLink, type InvestigationTarget } from "../investigation";
@@ -102,7 +102,7 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
     const fit = (w: number, h: number) => Math.min(1, (w - 2 * M) / iw, (h - 73 - 50 - 50) / ih);
     if (fit(pw, ph) < 0.7) { pw = Math.min(1684, Math.max(pw, iw * 0.7 + 2 * M)); ph = Math.min(1191, Math.max(ph, ih * 0.7 + 173)); }
     const sc = fit(pw, ph);
-    header(pw, ph, "ORGANOGRAMA DA INVESTIGAÇÃO");
+    header(pw, ph, "ORGANOGRAMA DO LEVANTAMENTO DE INTELIGÊNCIA");
     T([`Situação: ${input.status || "—"}`, `Responsável: ${input.responsible || "—"}`, `Alvos: ${targets.length}`, `Vínculos: ${links.length}`].join("     "), M, PH - 92, 8.5, regular, MUTED);
     const w = iw * sc; const h = ih * sc;
     page.drawImage(orgImg, { x: (PW - w) / 2, y: 50 + (PH - 73 - 50 - 50 - h) / 2, width: w, height: h });
@@ -146,12 +146,12 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
     ph = Math.min(1191, Math.max(baseH, natH * s + 73 + 120));
     s = Math.min(s, (pw - 2 * M) / natW, (ph - 73 - 120) / natH);
   }
-  header(pw, ph, "ORGANOGRAMA DA INVESTIGAÇÃO");
+  header(pw, ph, "ORGANOGRAMA DO LEVANTAMENTO DE INTELIGÊNCIA");
   const info = [`Situação: ${input.status || "—"}`, `Responsável: ${input.responsible || "—"}`, `Alvos: ${targets.length}`, `Vínculos: ${links.length}`].join("     ");
   T(info, M, PH - 92, 8.5, regular, MUTED);
 
   if (!targets.length) {
-    T("Nenhum alvo vinculado a esta investigação.", M, PH / 2, 12, italic, MUTED);
+    T("Nenhum alvo vinculado a este levantamento de inteligência.", M, PH / 2, 12, italic, MUTED);
   } else {
     const figW = natW * s; const figH = natH * s;
     const ox = (PW - figW) / 2;

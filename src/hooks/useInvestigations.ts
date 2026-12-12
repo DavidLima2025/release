@@ -104,7 +104,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
         if (sig !== rolesSig.current) { rolesSig.current = sig; applyRoleCatalog(list); setRoles(list.length ? list : DEFAULT_ROLES); }
       }
       if (inv.error) {
-        if (/relation .* does not exist|Could not find the table/i.test(inv.error.message)) notify("Rode o script supabase/02_investigacoes.sql para ativar as investigações.", "error");
+        if (/relation .* does not exist|Could not find the table/i.test(inv.error.message)) notify("Rode o script supabase/02_investigacoes.sql para ativar os levantamentos de inteligência.", "error");
       } else setInvestigations((inv.data || []).map(normalizeInvestigation));
       if (it.data) setItems(it.data.map(normalizeItem));
       if (tg.data) setTargets(tg.data.map(normalizeTarget));
@@ -130,16 +130,16 @@ export function useInvestigations(data: AppData, notify: Notify) {
 
   const fail = (error: any, message: string) => { console.error(error); notify(message, "error"); return null; };
 
-  // ---------- Investigação ----------
+  // ---------- Levantamento de inteligência ----------
   async function createInvestigation(values: Partial<Investigation>) {
-    if (!values.title?.trim()) { notify("Informe o título da investigação.", "error"); return null; }
+    if (!values.title?.trim()) { notify("Informe o título do levantamento de inteligência.", "error"); return null; }
     const row = { ...toRow(values, INV_FIELDS), created_by: data.currentUser?.id, responsible_id: values.responsibleId || data.currentUser?.id, stage: "abertura" };
     const { data: created, error } = await supabase.from("investigations").insert(row).select("*").single();
-    if (error) return fail(error, "Erro ao criar a investigação.");
+    if (error) return fail(error, "Erro ao criar o levantamento de inteligência.");
     const inv = normalizeInvestigation(created);
     setInvestigations((list) => [inv, ...list]);
-    audit("Investigação aberta", `Abriu ${inv.code} — ${inv.title}.`);
-    notify(`Investigação ${inv.code} aberta.`);
+    audit("Levantamento de inteligência aberto", `Abriu ${inv.code} — ${inv.title}.`);
+    notify(`Levantamento de inteligência ${inv.code} aberto.`);
     return inv;
   }
 
@@ -172,18 +172,18 @@ export function useInvestigations(data: AppData, notify: Notify) {
     if (key === "encerramento" && inv.status === "Em andamento") values.status = "Concluída";
     if (key === "encerramento" && !inv.closedAt) values.closedAt = new Date().toISOString().slice(0, 10);
     await updateInvestigation(inv, values, `Etapa: ${STAGES[to].name}.`);
-    audit("Etapa da investigação", `${inv.code}: ${STAGES[from].name} → ${STAGES[to].name}.`);
+    audit("Etapa do levantamento de inteligência", `${inv.code}: ${STAGES[from].name} → ${STAGES[to].name}.`);
   }
 
   async function deleteInvestigation(inv: Investigation) {
-    if (!window.confirm(`Excluir a investigação ${inv.code} e todo o dossiê (fontes, alvos vinculados e arquivos)? Esta ação não pode ser desfeita.`)) return false;
+    if (!window.confirm(`Excluir o levantamento de inteligência ${inv.code} e todo o dossiê (fontes, alvos vinculados e arquivos)? Esta ação não pode ser desfeita.`)) return false;
     const files = items.filter((i) => i.investigationId === inv.id && i.filePath).map((i) => i.filePath);
     const { error } = await supabase.from("investigations").delete().eq("id", inv.id);
-    if (error) return Boolean(fail(error, "Erro ao excluir a investigação."));
+    if (error) return Boolean(fail(error, "Erro ao excluir o levantamento de inteligência."));
     if (files.length) await fileStore.from(INVESTIGATION_BUCKET).remove(files);
     setInvestigations((list) => list.filter((i) => i.id !== inv.id));
-    audit("Investigação excluída", `Excluiu ${inv.code} — ${inv.title}.`);
-    notify("Investigação excluída.");
+    audit("Levantamento de inteligência excluído", `Excluiu ${inv.code} — ${inv.title}.`);
+    notify("Levantamento de inteligência excluído.");
     return true;
   }
 
@@ -242,7 +242,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
     const { data: signed, error } = await fileStore.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
     if (error || !signed?.signedUrl) { popup?.close(); notify("Não foi possível abrir o arquivo.", "error"); return; }
     if (popup) popup.location.href = signed.signedUrl; else window.location.href = signed.signedUrl;
-    audit("Arquivo de investigação aberto", `Abriu ${item.fileName}.`);
+    audit("Arquivo de levantamento de inteligência aberto", `Abriu ${item.fileName}.`);
   }
 
   // ---------- Alvos ----------
@@ -441,7 +441,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
 
   async function removeTarget(target: InvestigationTarget) {
     const author = data.authors.find((a) => a.id === target.authorId);
-    if (!window.confirm(author ? `Desvincular ${author.name} da investigação? (O card no banco de alvos continua.)` : `Remover ${target.label || "este não identificado"} do organograma?`)) return;
+    if (!window.confirm(author ? `Desvincular ${author.name} do levantamento de inteligência? (O card no banco de alvos continua.)` : `Remover ${target.label || "este não identificado"} do organograma?`)) return;
     const { error } = await supabase.from("investigation_targets").delete().eq("id", target.id);
     if (error) { fail(error, "Erro ao desvincular."); return; }
     setTargets((list) => list.filter((t) => t.id !== target.id).map((t) => (t.parentId === target.id ? { ...t, parentId: "" } : t)));

@@ -1,4 +1,4 @@
-// Domínio das investigações / dossiês de inteligência.
+// Domínio dos levantamentos de inteligência / dossiês de inteligência.
 // As etapas seguem a Metodologia de Produção do Conhecimento da Doutrina Nacional de
 // Inteligência de Segurança Pública (planejamento, reunião de dados, análise, formalização
 // e difusão), com abertura e encerramento para controle da seção.
@@ -11,7 +11,7 @@ export const STAGES: Stage[] = [
   {
     key: "abertura", name: "Abertura", short: "Abertura",
     description: "Recebimento da demanda, registro e designação da equipe.",
-    checklist: ["Registrar a origem da demanda (quem pediu e por quê)", "Definir o objetivo da investigação", "Designar responsável e equipe", "Definir grau de sigilo"],
+    checklist: ["Registrar a origem da demanda (quem pediu e por quê)", "Definir o objetivo do levantamento de inteligência", "Designar responsável e equipe", "Definir grau de sigilo"],
   },
   {
     key: "planejamento", name: "Planejamento", short: "Planejar",
@@ -105,7 +105,7 @@ export function normalizeLayout(raw: any): BoardLayout {
 }
 
 export type OrgGroup = { name: string; activities: string; color: string; /** linha no quadro: 0 = topo */ level?: number; /** quem comanda o núcleo: os alvos dentro dele são subordinados a ele */ chiefId?: string };
-/** Indício da função/atuação: fonte da investigação, foto de levantamento ou anotação livre. */
+/** Indício da função/atuação: fonte do levantamento de inteligência, foto de levantamento ou anotação livre. */
 export type Confidence = "confirmado" | "provavel" | "a confirmar";
 export const CONFIDENCE: [Confidence, string, string][] = [["confirmado", "Confirmado", "#2E6B3A"], ["provavel", "Provável", "#C28A12"], ["a confirmar", "A confirmar", "#8C877C"]];
 export type Evidence = { id: string; source: string; note: string; date: string; role?: string; area?: string; confidence?: Confidence };
@@ -134,7 +134,7 @@ export type InvestigationLink = { id: string; investigationId: string; fromTarge
 
 export function normalizeInvestigation(row: any): Investigation {
   return {
-    id: row.id, code: row.code || "", title: row.title || "Investigação sem título", objective: row.objective || "", origin: row.origin || "",
+    id: row.id, code: row.code || "", title: row.title || "Levantamento de inteligência sem título", objective: row.objective || "", origin: row.origin || "",
     destination: row.destination || "", summary: row.summary || "", analysis: row.analysis || "", conclusion: row.conclusion || "",
     recommendations: row.recommendations || "", methodology: row.methodology || "", classification: row.classification || "Reservado",
     status: row.status || "Em andamento", stage: (STAGES.some((s) => s.key === row.stage) ? row.stage : "abertura") as StageKey,

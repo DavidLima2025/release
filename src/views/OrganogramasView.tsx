@@ -21,7 +21,7 @@ import { autoLinksFor } from "../lib/sharedContacts";
 type Props = { data: AppData; api?: InvestigationsApi; onOpenInTargets: (authorId: string) => void; onOpenInvestigation?: (id: string) => void };
 
 type Row = { inv: Investigation; targets: InvestigationTarget[]; links: InvestigationLink[]; nuclei: number; arrested: number; fugitive: number };
-/** Onde o mesmo alvo (pessoa) aparece em mais de uma investigação. */
+/** Onde o mesmo alvo (pessoa) aparece em mais de um levantamento de inteligência. */
 type Crossing = { authorId: string; name: string; at: { inv: Investigation; target: InvestigationTarget }[] };
 
 const ZOOMS: (number | "fit")[] = ["fit", 0.75, 1, 1.25, 1.5, 2];
@@ -43,7 +43,7 @@ function peopleOf(targets: InvestigationTarget[], data: AppData, api: Investigat
   return m;
 }
 
-/** Organogramas das investigações em destaque (quadro por núcleos). A edição continua dentro de cada investigação (aba Alvos). */
+/** Organogramas dos levantamentos de inteligência em destaque (quadro por núcleos). A edição continua dentro de cado levantamento de inteligência (aba Alvos). */
 export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigation }: Props) {
   const [sel, setSel] = useState<string>(() => { try { return localStorage.getItem("redeInv") || ""; } catch { return ""; } });
   const [zoom, setZoom] = useState<number | "fit">(1);
@@ -98,7 +98,7 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
   const zoomLabel = zoom === "fit" ? "Ajustar" : `${Math.round(zoom * 100)}%`;
 
   if (!api) {
-    return <div className="rounded-sm border border-pm-line bg-white p-8 text-center text-sm text-pm-muted">Os organogramas ficam dentro das investigações, e o seu perfil não tem acesso a elas.</div>;
+    return <div className="rounded-sm border border-pm-line bg-white p-8 text-center text-sm text-pm-muted">Os organogramas ficam dentro dos levantamentos de inteligência, e o seu perfil não tem acesso a eles.</div>;
   }
 
   return (
@@ -138,14 +138,14 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
                 </button>
               );
             })}
-            {!rows.length && <p className="text-xs text-pm-muted">Nenhuma investigação cadastrada.</p>}
+            {!rows.length && <p className="text-xs text-pm-muted">Nenhum levantamento de inteligência cadastrado.</p>}
           </div>
         </div>
 
         {crossings.length > 0 && (
           <div className="rounded-sm border border-pm-line bg-white p-3">
-            <p className="pm-label">Alvos em mais de uma investigação ({crossings.length})</p>
-            <p className="mb-1.5 text-[11px] text-pm-muted">É o que liga um organograma ao outro. Clique na investigação para ir até ele.</p>
+            <p className="pm-label">Alvos em mais de um levantamento de inteligência ({crossings.length})</p>
+            <p className="mb-1.5 text-[11px] text-pm-muted">É o que liga um organograma ao outro. Clique no levantamento de inteligência para ir até ele.</p>
             <div className="flex gap-3 overflow-x-auto pb-1">
               {crossings.slice(0, 20).map((c) => (
                 <div key={c.authorId} className="w-[200px] shrink-0 text-xs">
@@ -177,7 +177,7 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
         </div>
 
         {!shown.length ? (
-          <div className="rounded-sm border border-pm-line bg-white p-8 text-center text-sm text-pm-muted">Nenhuma investigação com alvos ainda. Monte o organograma na aba <b>Alvos</b>, dentro da investigação, e ele aparece aqui.</div>
+          <div className="rounded-sm border border-pm-line bg-white p-8 text-center text-sm text-pm-muted">Nenhum levantamento de inteligência com alvos ainda. Monte o organograma na aba <b>Alvos</b>, dentro do levantamento de inteligência, e ele aparece aqui.</div>
         ) : shown.map((r) => (
           <InvBoard key={r.inv.id} row={r} data={data} api={api} zoom={zoom} crossOf={crossOf}
             pick={pick && pick.invId === r.inv.id ? pick.targetId : ""}
@@ -211,7 +211,7 @@ function InvBoard({ row, data, api, zoom, crossOf, pick, onPick, onOpenFicha, on
   const boss = t?.parentId ? targets.find((x) => x.id === t.parentId) : undefined;
   const others = t && a ? (crossOf.get(a.id)?.at || []).filter((x) => x.inv.id !== inv.id) : [];
   const level = Math.max(...targets.map(levelOf)) + 1;
-  // Edição direto no organograma (os mesmos gestos da aba Alvos da investigação).
+  // Edição direto no organograma (os mesmos gestos da aba Alvos do levantamento de inteligência).
   const [edit, setEdit] = useState(false);
   const [mode, setMode] = useState<"superior" | "vinculo" | "mover">("vinculo");
   const [linkPair, setLinkPair] = useState<{ from: string; to: string } | null>(null);
@@ -242,7 +242,7 @@ function InvBoard({ row, data, api, zoom, crossOf, pick, onPick, onOpenFicha, on
           <Badge>{level} grau(s)</Badge>
           {row.arrested > 0 && <Badge tone="late">{row.arrested} preso(s)</Badge>}
           {row.fugitive > 0 && <Badge tone="risk">{row.fugitive} foragido(s)</Badge>}
-          {onOpenInvestigation && <Button size="sm" variant="gold" onClick={() => onOpenInvestigation(inv.id)}><ExternalLink />Abrir investigação</Button>}
+          {onOpenInvestigation && <Button size="sm" variant="gold" onClick={() => onOpenInvestigation(inv.id)}><ExternalLink />Abrir levantamento de inteligência</Button>}
         </div>
       </header>
 

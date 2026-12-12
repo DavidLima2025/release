@@ -82,7 +82,7 @@ export function HierarchyModal({ open, onClose, data, api, targets }: Base & { o
   );
 }
 
-/** Item 6: compara esta investigação com outra (alvos e BOs em comum, parceiros cruzados). */
+/** Item 6: compara este levantamento de inteligência com outra (alvos e BOs em comum, parceiros cruzados). */
 export function CompareModal({ open, onClose, data, api, inv, targets, onOpenAuthor }: Base & { open: boolean; onClose: () => void; onOpenAuthor?: (id: string) => void }) {
   const others = api.investigations.filter((i) => i.id !== inv.id);
   const [otherId, setOtherId] = useState("");
@@ -93,19 +93,19 @@ export function CompareModal({ open, onClose, data, api, inv, targets, onOpenAut
   const inHere = new Set(targets.map((t) => t.authorId));
   const bring = (authorId: string) => api.addTarget(inv, authorId, "Associado", "");
 
-  // Pré-calcula quantos alvos em comum cada investigação tem, para ordenar a lista.
+  // Pré-calcula quantos alvos em comum cado levantamento de inteligência tem, para ordenar a lista.
   const overlap = useMemo(() => new Map(others.map((o) => [o.id, api.targets.filter((t) => t.investigationId === o.id && inHere.has(t.authorId)).length])),
     [open, api.targets, targets]); // eslint-disable-line react-hooks/exhaustive-deps
   const sorted = [...others].sort((a, b) => (overlap.get(b.id) || 0) - (overlap.get(a.id) || 0));
 
   return (
-    <Modal open={open} onClose={onClose} size="xl" eyebrow={`${inv.code} — ${inv.title}`} title={<span className="inline-flex items-center gap-2"><GitFork className="h-5 w-5 text-pm-gold-light" />Comparar com outra investigação</span>}>
+    <Modal open={open} onClose={onClose} size="xl" eyebrow={`${inv.code} — ${inv.title}`} title={<span className="inline-flex items-center gap-2"><GitFork className="h-5 w-5 text-pm-gold-light" />Comparar com outro levantamento de inteligência</span>}>
       <div className="space-y-4 text-sm">
         <Select value={otherId} onChange={(e) => setOtherId(e.target.value)}>
-          <option value="">Escolha a investigação…</option>
+          <option value="">Escolha o levantamento de inteligência…</option>
           {sorted.map((o) => <option key={o.id} value={o.id}>{o.code} — {o.title}{overlap.get(o.id) ? ` (${overlap.get(o.id)} alvo(s) em comum)` : ""}</option>)}
         </Select>
-        {!others.length && <p className="text-pm-muted">Não há outra investigação cadastrada.</p>}
+        {!others.length && <p className="text-pm-muted">Não há outro levantamento de inteligência cadastrado.</p>}
         {result && other && (
           <>
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -114,7 +114,7 @@ export function CompareModal({ open, onClose, data, api, inv, targets, onOpenAut
               ))}
             </div>
             <section>
-              <p className="pm-label mb-1">Alvos nas duas investigações</p>
+              <p className="pm-label mb-1">Alvos nos dois levantamentos de inteligência</p>
               {result.common.length === 0 ? <p className="text-pm-muted">Nenhum.</p> : (
                 <div className="grid gap-1">
                   {result.common.map((c) => (

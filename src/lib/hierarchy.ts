@@ -148,7 +148,7 @@ export function proposeHierarchy(targets: InvestigationTarget[], authors: Author
   return out;
 }
 
-// ---------- Comparação entre investigações ----------
+// ---------- Comparação entre levantamentos de inteligência ----------
 export type Comparison = {
   common: { author: Author; roleA: string; roleB: string }[];
   sharedReds: { reds: string; date: string; a: string[]; b: string[] }[];

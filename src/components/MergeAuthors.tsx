@@ -118,7 +118,7 @@ export function MergeModal({ open, authors, data, onClose, onDone }: Props) {
 
   async function merge() {
     if (!keep || !others.length) return;
-    if (!window.confirm(`Unir ${others.length} cadastro(s) ao card de ${keep.name}? Os repetidos serão apagados; fotos, relatórios, investigações e BOs passam para o principal.`)) return;
+    if (!window.confirm(`Unir ${others.length} cadastro(s) ao card de ${keep.name}? Os repetidos serão apagados; fotos, relatórios, levantamentos de inteligência e BOs passam para o principal.`)) return;
     const fields: Record<string, any> = {};
     for (const [k] of FIELDS) fields[k] = valueOf(k);
     const notes = [keep.notes, ...others.map((o) => o.notes)].map((n) => (n || "").trim()).filter(Boolean);
@@ -142,7 +142,7 @@ export function MergeModal({ open, authors, data, onClose, onDone }: Props) {
         <Button variant="primary" onClick={merge} disabled={busy || !others.length}>{busy ? <Loader2 className="animate-spin" /> : <Combine />}Unir cadastros</Button>
       </>}>
       <div className="space-y-4">
-        <p className="text-sm text-pm-muted">Escolha o <b>cadastro principal</b> (ele fica; os outros são apagados). Fotos, relatórios, vínculos em investigações e BOs de todos vão para o principal. Onde os dados forem diferentes, escolha qual fica.</p>
+        <p className="text-sm text-pm-muted">Escolha o <b>cadastro principal</b> (ele fica; os outros são apagados). Fotos, relatórios, vínculos em levantamentos de inteligência e BOs de todos vão para o principal. Onde os dados forem diferentes, escolha qual fica.</p>
         {sameNameOnly && (
           <p className="flex items-start gap-2 rounded-sm border-l-4 border-status-risk bg-status-risk/10 px-3 py-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#8a6200]" />Nascimento ou mãe diferentes: pode ser <b>homônimo</b> (outra pessoa com o mesmo nome). Confira antes de unir.</p>
         )}

@@ -76,7 +76,7 @@ function RolesModal({ open, onClose, api }: { open: boolean; onClose: () => void
   return (
     <Modal open={open} onClose={onClose} size="lg" eyebrow="Organograma" title="Papéis dos alvos" footer={<Button onClick={onClose}>Fechar</Button>}>
       <div className="space-y-4 text-sm">
-        <p className="text-pm-muted">Os papéis valem para <b>todas as investigações</b>. Cada papel tem uma <b>cor</b>, um <b>grau</b> (linha do quadro) e um <b>núcleo</b>; papéis com o mesmo núcleo ficam juntos no quadro. Excluir um papel não apaga os alvos: eles passam para o papel que você escolher.</p>
+        <p className="text-pm-muted">Os papéis valem para <b>todos os levantamentos de inteligência</b>. Cada papel tem uma <b>cor</b>, um <b>grau</b> (linha do quadro) e um <b>núcleo</b>; papéis com o mesmo núcleo ficam juntos no quadro. Excluir um papel não apaga os alvos: eles passam para o papel que você escolher.</p>
 
         <div className="space-y-1.5">
           {roles.map((r) => {
@@ -96,7 +96,7 @@ function RolesModal({ open, onClose, api }: { open: boolean; onClose: () => void
                 {asking && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-pm-line bg-red-50/60 p-2 text-xs">
                     {u
-                      ? <><span><b>{u.n} alvo(s)</b> em {u.inv.size} investigação(ões) usam este papel. Passar para:</span>
+                      ? <><span><b>{u.n} alvo(s)</b> em {u.inv.size} levantamento(s) de inteligência usam este papel. Passar para:</span>
                         <Select className="h-8 w-52 text-xs" value={del?.moveTo || ""} onChange={(e) => setDel({ id: r.id!, moveTo: e.target.value })}>{others.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}</Select></>
                       : <span>Nenhum alvo usa este papel. Excluir “{r.name}”?</span>}
                     <Button size="sm" variant="danger" className="ml-auto" disabled={busy || (Boolean(u) && !del?.moveTo)} onClick={() => confirmDelete(r)}><Trash2 />{u ? "Excluir e mover os alvos" : "Excluir papel"}</Button>

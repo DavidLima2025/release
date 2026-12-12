@@ -10,8 +10,8 @@ type TrashRow = { id: string; table_name: string; label: string | null; deleted_
 
 const TABLE_LABEL: Record<string, string> = {
   crime_authors: "Alvo", author_photos: "Foto", author_reports: "Relatório/BO", author_folders: "Pasta", demands: "Demanda",
-  demand_attachments: "Anexo de demanda", workflows: "Etapa", investigations: "Investigação", investigation_targets: "Alvo da investigação",
-  investigation_links: "Vínculo", investigation_items: "Item da investigação", intake_submissions: "Cadastro recebido", intake_links: "Link externo",
+  demand_attachments: "Anexo de demanda", workflows: "Etapa", investigations: "Levantamento de inteligência", investigation_targets: "Alvo do levantamento de inteligência",
+  investigation_links: "Vínculo", investigation_items: "Item do levantamento de inteligência", intake_submissions: "Cadastro recebido", intake_links: "Link externo",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 

@@ -57,7 +57,7 @@ export function InvestigationsView({ data, api, onOpen, createOpen, setCreateOpe
       </div>
 
       {api.loaded && api.investigations.length === 0 ? (
-        <EmptyState icon={FolderLock} title="Nenhuma investigação aberta">Abra uma linha de investigação para montar o dossiê: fontes, alvos, organograma e relatório.</EmptyState>
+        <EmptyState icon={FolderLock} title="Nenhum levantamento de inteligência aberto">Abra uma linha de levantamento de inteligência para montar o dossiê: fontes, alvos, organograma e relatório.</EmptyState>
       ) : (
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
           {STAGES.map((stage, index) => {
@@ -97,11 +97,11 @@ function CreateInvestigationModal({ open, data, onClose, onCreate }: { open: boo
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const analysts = data.users.filter((u) => u.status === "Ativo" && u.role !== "Colaborador");
   return (
-    <Modal open={open} onClose={() => { onClose(); setForm(empty); }} eyebrow="Etapa 1 · Abertura" title="Nova linha de investigação"
-      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" onClick={() => onCreate(form)}><Plus />Abrir investigação</Button></>}>
+    <Modal open={open} onClose={() => { onClose(); setForm(empty); }} eyebrow="Etapa 1 · Abertura" title="Nova linha de levantamento de inteligência"
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" onClick={() => onCreate(form)}><Plus />Abrir levantamento de inteligência</Button></>}>
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onCreate(form); }}>
         <Field label="Título" className="md:col-span-2"><Input autoFocus value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Ex.: Tráfico de drogas na Vila X" /></Field>
-        <Field label="Objetivo" className="md:col-span-2"><Textarea rows={3} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder="O que a investigação precisa responder?" /></Field>
+        <Field label="Objetivo" className="md:col-span-2"><Textarea rows={3} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder="O que o levantamento de inteligência precisa responder?" /></Field>
         <Field label="Origem da demanda" className="md:col-span-2"><Input value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Ex.: determinação do comandante após aumento de ocorrências" /></Field>
         <Field label="Natureza"><Input value={form.nature} onChange={(e) => set("nature", e.target.value)} placeholder="Ex.: Tráfico de drogas" /></Field>
         <Field label="Área / bairros"><Input value={form.area} onChange={(e) => set("area", e.target.value)} /></Field>

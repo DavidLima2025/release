@@ -178,8 +178,8 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
 
         {canInv && (
           <div className="rounded-sm border border-pm-line bg-white p-3">
-            <p className="pm-label flex items-center gap-1.5"><FolderLock className="h-3.5 w-3.5 text-pm-gold-dark" />Investigações</p>
-            {linked.length === 0 && <p className="text-sm text-pm-muted">Não está em nenhuma investigação.</p>}
+            <p className="pm-label flex items-center gap-1.5"><FolderLock className="h-3.5 w-3.5 text-pm-gold-dark" />Levantamentos de inteligência</p>
+            {linked.length === 0 && <p className="text-sm text-pm-muted">Não está em nenhum levantamento de inteligência.</p>}
             <div className="flex flex-wrap gap-2">
               {linked.map(({ t, inv }) => (
                 <button key={t.id} type="button" onClick={() => { onClose(); onOpenInvestigation?.(inv!.id); }} className="rounded-sm border border-pm-line bg-pm-cream px-2.5 py-1.5 text-left text-xs hover:border-pm-gold">
@@ -189,7 +189,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
             </div>
             {available.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Select className="h-9 w-64" value={linkInv.id} onChange={(e) => setLinkInv({ ...linkInv, id: e.target.value })}><option value="">Vincular a investigação…</option>{available.map((i) => <option key={i.id} value={i.id}>{i.code} — {i.title}</option>)}</Select>
+                <Select className="h-9 w-64" value={linkInv.id} onChange={(e) => setLinkInv({ ...linkInv, id: e.target.value })}><option value="">Vincular a um levantamento de inteligência…</option>{available.map((i) => <option key={i.id} value={i.id}>{i.code} — {i.title}</option>)}</Select>
                 <RoleSelect className="h-9 w-44" value={linkInv.role} onChange={(e) => setLinkInv({ ...linkInv, role: e.target.value })} />
                 <Button size="sm" variant="primary" className="!h-9" disabled={!linkInv.id} onClick={async () => { const inv = api!.investigations.find((i) => i.id === linkInv.id); if (inv && await api!.addTarget(inv, a.id, linkInv.role)) { data.reload(); setLinkInv({ id: "", role: linkInv.role }); } }}><Link2 />Vincular</Button>
               </div>
@@ -332,7 +332,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
             <CrimeMap data={data} api={api!} height="60vh"
               items={[...allItems.filter((i) => i.authorIds.includes(a.id)), ...reportsAsItems(data.authorReports.filter((r) => r.authorId === a.id || (r.reds && history.some((h) => h.reds === r.reds))))]} />
           </Suspense>
-          <p className="mt-2 text-xs text-pm-muted">Inclui os BOs anexados ao card e os das investigações. Fatos sem local: aba <b>Localizar</b> (lê a coordenada do PDF do REDS ou marque no mapa). Marque a residência para ver a distância casa → fato.</p>
+          <p className="mt-2 text-xs text-pm-muted">Inclui os BOs anexados ao card e os dos levantamentos de inteligência. Fatos sem local: aba <b>Localizar</b> (lê a coordenada do PDF do REDS ou marque no mapa). Marque a residência para ver a distância casa → fato.</p>
         </Modal>
       )}
     </Modal>
