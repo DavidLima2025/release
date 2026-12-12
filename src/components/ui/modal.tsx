@@ -39,13 +39,13 @@ export function Modal({ open, onClose, title, eyebrow, size = "lg", actions, foo
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-pm-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
-      <div role="dialog" aria-modal="true" className={`flex max-h-[94vh] w-full ${widths[size]} flex-col overflow-hidden rounded-t-md bg-pm-cream shadow-2xl sm:rounded-sm`}>
+    <div className="anim-fade fixed inset-0 z-[80] flex items-end justify-center bg-pm-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
+      <div role="dialog" aria-modal="true" className={`anim-pop flex max-h-[94vh] w-full ${widths[size]} flex-col overflow-hidden rounded-t-md bg-pm-cream shadow-2xl sm:rounded-sm`}>
         <div className="relative flex items-start justify-between gap-3 bg-pm-black px-5 py-4 text-white">
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-pm-gold" />
           <div className="min-w-0">
             {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">{eyebrow}</p>}
-            <h3 className="font-display text-xl font-black uppercase leading-tight tracking-tight">{title}</h3>
+            <h3 className="font-display text-xl font-bold leading-tight tracking-tight">{title}</h3>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {actions}
