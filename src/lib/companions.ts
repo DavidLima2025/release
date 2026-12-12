@@ -4,7 +4,7 @@ import type { InvestigationItem } from "./investigation";
 /**
  * "Envolvidos juntos": alvos que aparecem no mesmo REDS.
  * Fontes: BO anexado ao card (descrição "REDS nº — autor"), observações ("no REDS nº (dd/mm/aaaa)")
- * e fontes das investigações (BO com autores vinculados).
+ * e fontes dos levantamentos de inteligência (BO com autores vinculados).
  */
 const REDS = /\b(\d{4}-\d{9}-\d{3})\b/g;
 

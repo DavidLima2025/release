@@ -75,7 +75,7 @@ export function InvestigationDetail({ data, api, investigation: inv, onBack }: P
         <div className="absolute inset-y-0 right-0 hidden w-40 bg-pm-gold [clip-path:polygon(45%_0,100%_0,100%_100%,0_100%)] md:block" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-pm-gold-light hover:text-white"><ArrowLeft className="h-3.5 w-3.5" />Investigações</button>
+            <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-pm-gold-light hover:text-white"><ArrowLeft className="h-3.5 w-3.5" />Levantamentos de inteligência</button>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-black tracking-wider text-pm-gold-light">{inv.code}</span>
               {inv.classification !== "Ostensivo" && <span className="pm-chip bg-status-late text-white">{inv.classification}</span>}
@@ -134,7 +134,7 @@ function StageBoard({ inv, api }: { inv: Investigation; api: InvestigationsApi }
             const state = i < current ? "done" : i === current ? "current" : "todo";
             return (
               <li key={s.key} className="min-w-[120px] flex-1">
-                <button type="button" onClick={() => i !== current && window.confirm(`Mover a investigação para a etapa "${s.name}"?`) && api.setStage(inv, s.key)}
+                <button type="button" onClick={() => i !== current && window.confirm(`Mover o levantamento de inteligência para a etapa "${s.name}"?`) && api.setStage(inv, s.key)}
                   className={`skew-tab flex h-11 w-full items-center justify-center px-3 text-center text-[11px] font-black uppercase tracking-wide transition ${state === "current" ? "bg-pm-black text-white" : state === "done" ? "bg-pm-gold text-pm-black hover:bg-pm-gold-light" : "bg-pm-sand text-pm-muted hover:bg-pm-line"}`}>
                   <span className="flex items-center gap-1.5">{state === "done" ? <Check className="h-3.5 w-3.5" /> : <span>{i + 1}</span>}{s.short}</span>
                 </button>
@@ -544,7 +544,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
               <Button size="sm" onClick={() => setGroupsOpen(true)}><Layers />Núcleos ({inv.orgGroups.length})</Button>
               <Button size="sm" onClick={() => setUnknownOpen(true)}><UserPlus />Não identificado</Button>
               <Button size="sm" disabled={targets.length < 2} onClick={() => setHierOpen(true)}><Sparkles />Sugerir funções e hierarquia</Button>
-              <Button size="sm" onClick={() => setCompareOpen(true)}><GitFork />Comparar investigações</Button>
+              <Button size="sm" onClick={() => setCompareOpen(true)}><GitFork />Comparar levantamentos de inteligência</Button>
               <Button size="sm" variant="primary" disabled={!targets.length} onClick={() => setDossieOpen(true)}><FileText />PDF: organograma + qualificações</Button>
             </div>} />
           {targets.length > 0 && (
@@ -661,7 +661,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
 
       <Card>
         <CardContent>
-          <SectionHeader icon={Users} title={<>Alvos do dossiê <span className="rounded-sm bg-pm-black px-2 py-0.5 align-middle text-[11px] font-black text-pm-gold-light">{targets.length}</span></>} subtitle="Toque num alvo para abrir: papel no grupo, superior, grau, núcleo, área e observações desta investigação."
+          <SectionHeader icon={Users} title={<>Alvos do dossiê <span className="rounded-sm bg-pm-black px-2 py-0.5 align-middle text-[11px] font-black text-pm-gold-light">{targets.length}</span></>} subtitle="Toque num alvo para abrir: papel no grupo, superior, grau, núcleo, área e observações deste levantamento de inteligência."
             actions={targets.length > 1 ? <Button size="sm" className="whitespace-nowrap" onClick={() => setOpenIds(allOpen ? new Set() : new Set(targets.map((x) => x.id)))}>{allOpen ? "Recolher todos" : "Expandir todos"}</Button> : undefined} />
           <div className="grid gap-2">
             {targets.map((t) => {
@@ -714,7 +714,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
                       <Field label="Área de atuação"><div className="relative"><MapPin className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-pm-muted" /><Input className="h-9 pl-8 uppercase" placeholder="bairro / ponto" defaultValue={t.area} key={t.area} onBlur={(e) => e.target.value.toUpperCase() !== t.area && api.updateTarget(t, { area: e.target.value.toUpperCase() })} /></div></Field>
                       <Field label="Indícios"><button type="button" onClick={() => setEvidenceOf(t)} className="h-9 w-full rounded-sm border border-pm-line px-3 text-xs font-bold hover:border-pm-gold">{t.evidence.length ? `${t.evidence.length} indício(s)` : "+ indício"}</button></Field>
                     </div>
-                    <Input className="h-8 text-xs" placeholder="Observação nesta investigação" defaultValue={t.notes} onBlur={(e) => e.target.value !== t.notes && api.updateTarget(t, { notes: e.target.value })} />
+                    <Input className="h-8 text-xs" placeholder="Observação neste levantamento de inteligência" defaultValue={t.notes} onBlur={(e) => e.target.value !== t.notes && api.updateTarget(t, { notes: e.target.value })} />
                     </div>
                   )}
                 </div>
@@ -781,13 +781,13 @@ function NewTargetModal({ open, data, targets, nameOf, onClose, onSave }: { open
 function TimelineTab({ inv, items }: { inv: Investigation; items: InvestigationItem[] }) {
   const events = [
     ...items.filter((i) => i.itemDate).map((i) => ({ date: i.itemDate, title: i.title, kind: i.kind, text: i.summary, rating: ratingLabel(i.sourceRating, i.infoRating), control: false })),
-    { date: inv.openedAt, title: "Investigação aberta", kind: "Controle", text: inv.origin, rating: "", control: true },
+    { date: inv.openedAt, title: "Levantamento de inteligência aberto", kind: "Controle", text: inv.origin, rating: "", control: true },
     ...STAGES.filter((s) => inv.stages[s.key]?.completedAt).map((s) => ({ date: inv.stages[s.key]!.completedAt!.slice(0, 10), title: `Etapa concluída: ${s.name}`, kind: "Controle", text: "", rating: "", control: true })),
   ].filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
   return (
     <Card>
       <CardContent>
-        <SectionHeader icon={History} title="Cronologia" subtitle="Fatos datados das fontes e marcos da investigação." />
+        <SectionHeader icon={History} title="Cronologia" subtitle="Fatos datados das fontes e marcos do levantamento de inteligência." />
         {events.length === 0 && <EmptyState icon={History} title="Sem eventos datados">Informe a data nas fontes para montar a linha do tempo.</EmptyState>}
         <ol className="relative ml-3 border-l-2 border-pm-line">
           {events.map((e, i) => (

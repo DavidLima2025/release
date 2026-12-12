@@ -156,7 +156,7 @@ export function buildReport(input: ReportInput): ReportModel {
   const period = `${dateBr(inv.openedAt) || dateBr(iso(today))} a ${dateBr(inv.closedAt) || dateBr(iso(today))}`;
   const team = [input.responsibleName, ...input.teamNames.filter((t) => t !== input.responsibleName)].filter(Boolean);
   const intro: Block[] = [
-    { type: "p", indent: true, text: `O presente relatório tem por objetivo ${inv.objective ? inv.objective.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase()) : `consolidar os conhecimentos produzidos na investigação ${inv.code} — ${inv.title}`}.` },
+    { type: "p", indent: true, text: `O presente relatório tem por objetivo ${inv.objective ? inv.objective.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase()) : `consolidar os conhecimentos produzidos no levantamento de inteligência ${inv.code} — ${inv.title}`}.` },
   ];
   if (inv.origin) intro.push({ type: "p", indent: true, text: `A demanda teve origem em ${inv.origin.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}.` });
   intro.push({
@@ -174,7 +174,7 @@ export function buildReport(input: ReportInput): ReportModel {
   if (input.people.length) {
     n += 1;
     const num = String(n);
-    sections.push({ number: num, title: "ALVOS IDENTIFICADOS", level: 1, blocks: [{ type: "p", indent: true, text: `Foram identificados ${input.people.length} ${input.people.length === 1 ? "alvo" : "alvos"} vinculados à investigação, qualificados a seguir.` }] });
+    sections.push({ number: num, title: "ALVOS IDENTIFICADOS", level: 1, blocks: [{ type: "p", indent: true, text: `Foram identificados ${input.people.length} ${input.people.length === 1 ? "alvo" : "alvos"} vinculados ao levantamento de inteligência, qualificados a seguir.` }] });
     input.people.forEach((person, i) => {
       quadro += 1;
       const blocks: Block[] = [{ type: "person", person, label: `Quadro ${quadro}` }];
@@ -244,7 +244,7 @@ export function buildReport(input: ReportInput): ReportModel {
   const recs = listLines(inv.recommendations);
   if (recs.length) { finals.push({ type: "p", indent: true, text: "Diante do exposto, recomenda-se:" }); finals.push({ type: "list", items: recs }); }
   if (inv.destination) finals.push({ type: "p", indent: true, text: `Este conhecimento destina-se a ${inv.destination.replace(/\.$/, "")}, vedada a difusão a terceiros sem autorização.` });
-  if (!finals.length) finals.push({ type: "p", indent: true, text: `A investigação encontra-se na etapa de ${STAGES[stageIndex(inv.stage)].name.toLowerCase()}.` });
+  if (!finals.length) finals.push({ type: "p", indent: true, text: `O levantamento de inteligência encontra-se na etapa de ${STAGES[stageIndex(inv.stage)].name.toLowerCase()}.` });
   push("CONSIDERAÇÕES FINAIS", finals);
 
   // Referências (ordem alfabética, NBR 6023)

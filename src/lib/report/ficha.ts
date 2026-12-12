@@ -176,7 +176,7 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   if (input.notes.trim()) { section("Observações e vínculos"); paragraph(input.notes); }
 
   if (input.investigations.length) {
-    section("Investigações");
+    section("Levantamentos de inteligência");
     for (const inv of input.investigations) paragraph(`${inv.code} — ${inv.title} (papel: ${inv.role})`);
   }
 

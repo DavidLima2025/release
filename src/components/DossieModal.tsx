@@ -14,7 +14,7 @@ import { formatBR } from "../lib/dates";
 
 type Props = { open: boolean; onClose: () => void; data: AppData; api: InvestigationsApi; inv: Investigation; targets: InvestigationTarget[]; links: InvestigationLink[] };
 
-/** PDF da investigação: organograma + relação de alvos e vínculos + qualificação (ficha) de cada alvo. */
+/** PDF do levantamento de inteligência: organograma + relação de alvos e vínculos + qualificação (ficha) de cada alvo. */
 export function DossieModal({ open, onClose, data, api, inv, targets, links }: Props) {
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [gallery, setGallery] = useState(false);
@@ -90,7 +90,7 @@ export function DossieModal({ open, onClose, data, api, inv, targets, links }: P
         download(file);
         if (mode === "share") window.alert("Este aparelho não envia arquivo direto para o WhatsApp. O PDF foi baixado: no WhatsApp, use o clipe 📎 para anexar.");
       }
-      await data.addAudit("Dossiê gerado", `Gerou o PDF do organograma e qualificações da investigação ${inv.code} (${list().length} fichas).`);
+      await data.addAudit("Dossiê gerado", `Gerou o PDF do organograma e qualificações do levantamento de inteligência ${inv.code} (${list().length} fichas).`);
       onClose();
     } catch (error: any) {
       if (error?.name !== "AbortError") { console.error(error); window.alert("Não foi possível gerar o PDF."); }

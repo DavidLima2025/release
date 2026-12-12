@@ -5,7 +5,7 @@ import type { InvestigationItem } from "./investigation";
 export const REPORT_PREFIX = "rep:";
 export const isReportItem = (item: { id: string }) => item.id.startsWith(REPORT_PREFIX);
 
-/** BOs (REDS) anexados aos cards dos alvos, no formato das fontes das investigações (mapa, linha do tempo). */
+/** BOs (REDS) anexados aos cards dos alvos, no formato das fontes dos levantamentos de inteligência (mapa, linha do tempo). */
 export function reportsAsItems(reports: AuthorFile[]): InvestigationItem[] {
   return reports
     .filter((r) => r.reds || /REDS/i.test(r.description) || r.lat != null)

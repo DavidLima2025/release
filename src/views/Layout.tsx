@@ -48,7 +48,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
     { id: "painel", label: "Painel", icon: CalendarDays, show: true },
     { id: "tarefas", label: "Demandas", icon: ListChecks, show: true },
     { id: "workflow", label: "Workflow", icon: GitBranch, show: true },
-    { id: "investigacoes", label: "Investigações", icon: FolderLock, show: permissions.investigations },
+    { id: "investigacoes", label: "Levantamentos de inteligência", icon: FolderLock, show: permissions.investigations },
     { id: "mapa", label: "Mapa criminal", icon: MapIcon, show: permissions.investigations },
     { id: "alvos", label: "Banco de alvos", icon: FolderOpen, show: permissions.targets },
     { id: "faces", label: "Comparar faces", icon: ScanFace, show: permissions.targets },

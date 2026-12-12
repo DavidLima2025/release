@@ -70,12 +70,12 @@ function crimeOf(item: InvestigationItem) {
 type Props = {
   data: AppData;
   api: InvestigationsApi;
-  /** Fontes a considerar (de uma investigação ou de todas). */
+  /** Fontes a considerar (de um levantamento de inteligência ou de todas). */
   items: InvestigationItem[];
-  /** No mapa geral, permite filtrar por investigação. */
+  /** No mapa geral, permite filtrar por levantamento de inteligência. */
   investigations?: Investigation[];
   height?: string;
-  /** Núcleos do organograma (mapa da investigação): pinta a área de cada núcleo e compara com a área declarada. */
+  /** Núcleos do organograma (mapa do levantamento de inteligência): pinta a área de cada núcleo e compara com a área declarada. */
   nucleos?: MapNucleo[];
 };
 
@@ -106,7 +106,7 @@ export default function CrimeMap({ data, api, items, investigations, height = "7
   const authorById = useMemo(() => new Map(data.authors.map((a) => [a.id, a])), [data.authors]);
   const invById = useMemo(() => new Map((investigations || api.investigations).map((i) => [i.id, i])), [investigations, api.investigations]);
 
-  // Um mesmo REDS em duas investigações vira um fato só (autores somados).
+  // Um mesmo REDS em duos levantamentos de inteligência vira um fato só (autores somados).
   const allEvents = useMemo<Event[]>(() => {
     const byRef = new Map<string, Event>();
     for (const item of items) {
@@ -128,7 +128,7 @@ export default function CrimeMap({ data, api, items, investigations, height = "7
   const located = new Set(items.filter((i) => i.lat != null && i.reference).map((i) => i.reference));
   const missing = items.filter((i) => (i.lat == null || i.lng == null) && (i.kind === "Boletim de ocorrência" || i.place || i.reference) && !(i.reference && located.has(i.reference)));
 
-  /** Grava o local numa fonte da investigação ou num BO anexado ao card. */
+  /** Grava o local numa fonte do levantamento de inteligência ou num BO anexado ao card. */
   const setLoc = (item: InvestigationItem, geo: { lat: number | null; lng: number | null; geoSource?: string; place?: string; eventTime?: string; crime?: string; eventDate?: string }, silent = false) =>
     isReportItem(item) ? data.setReportGeo(item.id.slice(REPORT_PREFIX.length), geo, silent) : api.setItemLocation(item, geo, silent);
   const crimes = useMemo(() => [...new Set(allEvents.map((e) => e.crime))].sort(), [allEvents]);
@@ -456,7 +456,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
                 {filtersOn > 0 && <button type="button" className="text-xs font-bold text-pm-gold-dark" onClick={() => { setFCrimes(new Set()); setFAuthors(new Set()); setFInv(new Set()); setFWeek(new Set()); setFBand(new Set()); setFrom(""); setTo(""); }}>Limpar ({filtersOn})</button>}
               </div>
               {investigations && investigations.length > 1 && (
-                <div><p className="pm-label">Investigação</p><div className="flex flex-wrap gap-1">{investigations.filter((inv) => items.some((i) => i.investigationId === inv.id && i.lat != null)).map((inv) => <button key={inv.id} type="button" className={chip(fInv.has(inv.id))} onClick={() => toggle(fInv, inv.id, setFInv)} title={inv.title}>{inv.code}</button>)}</div></div>
+                <div><p className="pm-label">Levantamento de inteligência</p><div className="flex flex-wrap gap-1">{investigations.filter((inv) => items.some((i) => i.investigationId === inv.id && i.lat != null)).map((inv) => <button key={inv.id} type="button" className={chip(fInv.has(inv.id))} onClick={() => toggle(fInv, inv.id, setFInv)} title={inv.title}>{inv.code}</button>)}</div></div>
               )}
               <div><p className="pm-label">Crime</p><div className="flex flex-wrap gap-1">{crimes.length ? crimes.map((c) => <button key={c} type="button" className={chip(fCrimes.has(c))} onClick={() => toggle(fCrimes, c, setFCrimes)}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: colorOfCrime(c) }} />{c}</button>) : <span className="text-xs text-pm-muted">—</span>}</div></div>
               <div><p className="pm-label">Autor</p>

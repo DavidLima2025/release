@@ -259,10 +259,10 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
       }
     }
 
-    // Vínculo com a investigação: alvos + BO como fonte + coautoria.
+    // Vínculo com o levantamento de inteligência: alvos + BO como fonte + coautoria.
     const inv = api?.investigations.find((i) => i.id === invId);
     if (api && inv && authorIds.length) {
-      setSaving("Vinculando à investigação…");
+      setSaving("Vinculando ao levantamento de inteligência…");
       const targetIds: string[] = [];
       for (const [index, id] of authorIds.entries()) {
         const p = selected[index];
@@ -332,7 +332,7 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
                 <b>Este REDS já foi cadastrado antes.</b>{" "}
                 {onCards.length > 0 && <>Está no card de {onCards.map((a) => a.name).join(", ")}. </>}
                 {inInvestigations.length > 0 && <>É fonte em {inInvestigations.map((i) => i.code).join(", ")}. </>}
-                Pode salvar de novo sem medo: o PDF não é anexado duas vezes ao mesmo card, a observação não se repete e o BO não entra duplicado na investigação.
+                Pode salvar de novo sem medo: o PDF não é anexado duas vezes ao mesmo card, a observação não se repete e o BO não entra duplicado no levantamento de inteligência.
               </div>
             );
           })()}
@@ -407,7 +407,7 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
                     <Field label="Situação"><Select value={p.form.status} onChange={(e) => setField(p.key, "status", e.target.value)}>{["Suspeito", "Autor", "Monitorado", "Foragido", "Preso"].map((s) => <option key={s}>{s}</option>)}</Select></Field>
                     <Field label="Risco"><Select value={p.form.riskLevel} onChange={(e) => setField(p.key, "riskLevel", e.target.value)}>{["Baixo", "Médio", "Alto"].map((s) => <option key={s}>{s}</option>)}</Select></Field>
                     <Field label="Observação" className="md:col-span-3"><Textarea rows={2} value={p.form.notes} onChange={(e) => setField(p.key, "notes", e.target.value)} /></Field>
-                    {invId && <Field label="Papel na investigação"><RoleSelect value={p.role} onChange={(e) => update(p.key, { role: e.target.value })} /></Field>}
+                    {invId && <Field label="Papel no levantamento de inteligência"><RoleSelect value={p.role} onChange={(e) => update(p.key, { role: e.target.value })} /></Field>}
                   </div>
                 </div>
               )}
@@ -421,7 +421,7 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
             </label>
             {canInvestigate && (
               <div>
-                <Field label="Vincular a uma investigação (opcional)">
+                <Field label="Vincular a um levantamento de inteligência (opcional)">
                   <Select value={invId} onChange={(e) => setInvId(e.target.value)}>
                     <option value="">Não vincular agora</option>
                     {openInvestigations.map((i) => <option key={i.id} value={i.id}>{i.code} — {i.title}</option>)}
@@ -444,7 +444,7 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
   );
 }
 
-/** Alerta de reaparecimento: o envolvido já é conhecido (BOs anteriores, parceiros, investigações). */
+/** Alerta de reaparecimento: o envolvido já é conhecido (BOs anteriores, parceiros, levantamentos de inteligência). */
 function KnownAlert({ author, data, api, invId, currentReds, onLink }: { author: Author; data: AppData; api?: InvestigationsApi; invId: string; currentReds: string; onLink: (id: string) => void }) {
   const items = api?.items || [];
   const past = redsCount(author.id, data.authors, data.authorReports, items).filter((h) => h.reds !== currentReds);
@@ -459,7 +459,7 @@ function KnownAlert({ author, data, api, invId, currentReds, onLink }: { author:
       <ul className="mt-1 space-y-0.5 text-pm-ink">
         {past.length > 0 && <li><b>{past.length} BO(s) anterior(es)</b>{last ? `, o último em ${formatBR(last.date)}` : ""}{past.length >= 2 ? " — reincidente" : ""}.</li>}
         {partners.length > 0 && <li>Já esteve junto com: {partners.slice(0, 5).map((c) => `${c.author.name}${c.occurrences.length > 1 ? ` (${c.occurrences.length}×)` : ""}${c.arrestedTogether ? " — preso junto" : ""}`).join("; ")}{partners.length > 5 ? ` e mais ${partners.length - 5}` : ""}.</li>}
-        {invs.length > 0 && <li>Está em investigação aberta: {invs.map((i) => `${i.code} — ${i.title}`).join("; ")}.</li>}
+        {invs.length > 0 && <li>Está em levantamento de inteligência aberto: {invs.map((i) => `${i.code} — ${i.title}`).join("; ")}.</li>}
       </ul>
       {invs.length > 0 && !invs.some((i) => i.id === invId) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">

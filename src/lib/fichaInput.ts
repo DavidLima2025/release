@@ -1,4 +1,4 @@
-// Monta os dados da ficha do alvo (tela e PDF). Usado pela ficha individual e pelo dossiê da investigação.
+// Monta os dados da ficha do alvo (tela e PDF). Usado pela ficha individual e pelo dossiê do levantamento de inteligência.
 import type { AppData } from "../hooks/useAppData";
 import type { InvestigationsApi } from "../hooks/useInvestigations";
 import { EXTRA_FIELDS, type Author } from "./domain";
