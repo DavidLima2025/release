@@ -20,7 +20,7 @@ import { indexReds } from "../lib/companions";
 import { DuplicatesModal, MergeModal, MergePicker, findDuplicates } from "../components/MergeAuthors";
 
 const EMPTY_AUTHOR = { name: "", alias: "", motherName: "", fatherName: "", birthDate: "", document: "", address: "", neighborhood: "", city: "Belo Horizonte", crimes: "", categoryId: "", status: "Suspeito", riskLevel: "Médio", notes: "", extra: {} as Record<string, string> };
-const riskTone = (risk: string) => (risk === "Alto" ? "late" : risk === "Médio" ? "risk" : "done") as any;
+const riskTab = (risk: string) => (risk === "Alto" ? "bg-status-late text-white" : risk === "Médio" ? "bg-status-risk text-pm-black" : "bg-status-done text-white");
 
 export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, onFocusDone }: { data: AppData; api?: InvestigationsApi; onOpenInvestigation?: (id: string) => void; notify: (text: string, tone?: any) => void; focusId?: string; onFocusDone?: () => void }) {
   const intake = useIntake(data, notify, data.permissions.targets);
@@ -66,6 +66,9 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
   const [form, setForm] = useState(EMPTY_AUTHOR);
   const [photo, setPhoto] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
+  const [moreAt, setMoreAt] = useState<{ x: number; y: number } | null>(null);
+  const [firstLoad, setFirstLoad] = useState(true);
+  useEffect(() => { const t = window.setTimeout(() => setFirstLoad(false), 900); return () => window.clearTimeout(t); }, []);
 
   useEffect(() => { if (folderId !== "all" && folderId !== "none" && !folders.some((f) => f.id === folderId)) setFolderId("all"); }, [folders, folderId]);
 
@@ -144,6 +147,15 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
     { label: "Excluir pasta", icon: Trash2, danger: true, disabled: authors.some((a) => a.categoryId === menu.folder.id), hint: authors.some((a) => a.categoryId === menu.folder.id) ? "só vazia" : "", onClick: () => data.deleteAuthorCategory(menu.folder.id) },
   ] : [];
 
+  const moreCount = intake.pending.length + dupCount;
+  const moreItems: MenuItem[] = [
+    { label: "Cadastrar pelo BO", icon: ScanText, onClick: () => setBoOpen(true) },
+    { label: "Importar fotos", icon: Images, onClick: () => setPhotosOpen(true) },
+    { label: "Link externo", icon: Link2, onClick: () => setLinksOpen(true) },
+    { label: intake.pending.length ? `Recebidos (${intake.pending.length})` : "Recebidos", icon: Inbox, onClick: () => setInboxOpen(true) },
+    { label: dupCount ? `Repetidos (${dupCount})` : "Repetidos", icon: Combine, onClick: () => setDupOpen(true) },
+  ];
+
   const chip = (id: string, label: string, total: number, folder?: AuthorCategory) => {
     const active = folderId === id;
     const dropKey = id;
@@ -185,12 +197,8 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
         <CardContent>
           <SectionHeader title={folderId === "all" ? "Todos os alvos" : folderId === "none" ? "Sem pasta" : folderName(folderId)} subtitle={`${visible.length} card(s)`}
             actions={<>
-              <div className="relative w-72 max-w-full"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Nome, vulgo, documento, bairro…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-              <Button onClick={() => setBoOpen(true)}><ScanText />Cadastrar pelo BO</Button>
-              <Button onClick={() => setPhotosOpen(true)}><Images />Importar fotos</Button>
-              <Button onClick={() => setLinksOpen(true)}><Link2 />Link externo</Button>
-              <Button variant={intake.pending.length ? "gold" : "outline"} onClick={() => setInboxOpen(true)}><Inbox />Recebidos{intake.pending.length ? ` (${intake.pending.length})` : ""}</Button>
-              <Button variant={dupCount ? "gold" : "outline"} onClick={() => setDupOpen(true)} title="Cadastros com o mesmo nome ou RG/CPF"><Combine />Repetidos{dupCount ? ` (${dupCount})` : ""}</Button>
+              <div className="relative w-full sm:w-64 md:w-72"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Nome, vulgo, documento, bairro…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+              <Button variant={moreCount ? "gold" : "outline"} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMoreAt({ x: Math.max(8, r.right - 232), y: r.bottom + 4 }); }}><MoreVertical />Mais ações{moreCount ? ` (${moreCount})` : ""}</Button>
               <Button variant="primary" onClick={openCreate}><UserPlus />Novo alvo</Button>
             </>} />
 
@@ -206,11 +214,13 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
 
           {!folders.length && <EmptyState icon={FolderOpen} title="Crie a primeira pasta">As pastas organizam os alvos por modalidade criminal.</EmptyState>}
           {folders.length > 0 && visible.length === 0 && <EmptyState icon={UserRound} title="Nenhum card nesta pasta" />}
-          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <div className={`grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 ${firstLoad ? "anim-stagger" : ""}`}>
             {visible.map((author) => {
               const cover = photos.find((p) => p.authorId === author.id && (p.category || "perfil") === "perfil");
               const checked = sel.has(author.id);
               const menuOpen = menu?.kind === "card" && menu.author.id === author.id;
+              const bos = bosByAuthor.get(author.id)?.bos || 0;
+              const partners = bosByAuthor.get(author.id)?.partners.size || 0;
               return (
                 <div key={author.id} role="button" tabIndex={0} draggable
                   onDragStart={(e) => { const ids = checked ? [...sel] : [author.id]; e.dataTransfer.setData("text/x-alvos", ids.join(",")); e.dataTransfer.effectAllowed = "move"; }}
@@ -218,24 +228,25 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
                   onContextMenu={(e) => openCardMenu(e, author)}
                   onDoubleClick={() => { window.clearTimeout(clickTimer.current); setMenu(null); if (!sel.size) setFicha(author); }}
                   onKeyDown={(e) => { if (e.key === "Enter") setFicha(author); }}
-                  className={`group relative flex cursor-pointer select-none gap-3 rounded-sm border bg-white p-2.5 text-left transition hover:border-pm-gold ${checked ? "border-pm-gold ring-2 ring-pm-gold" : menuOpen ? "border-pm-black" : "border-pm-line"}`}>
-                  <button type="button" aria-label={checked ? "Desmarcar" : "Selecionar"} onClick={(e) => { e.stopPropagation(); toggleSel(author.id); }}
-                    className={`absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
-                    <Check className="h-3.5 w-3.5" />
-                  </button>
-                  <div className="grid h-24 w-20 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">
-                    {cover ? <img src={data.getIntelFileUrl(cover.filePath)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" /> : <UserRound className="h-8 w-8 text-pm-muted" />}
+                  className={`group relative flex cursor-pointer select-none flex-col overflow-hidden rounded-sm border bg-white text-left transition hover:border-pm-gold hover:shadow-panel ${checked ? "border-pm-gold ring-2 ring-pm-gold" : menuOpen ? "border-pm-black" : "border-pm-line"}`}>
+                  <div className="relative aspect-[4/5] overflow-hidden bg-pm-sand">
+                    {cover ? <img src={data.getIntelFileUrl(cover.filePath)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
+                    <button type="button" aria-label={checked ? "Desmarcar" : "Selecionar"} onClick={(e) => { e.stopPropagation(); toggleSel(author.id); }}
+                      className={`absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 transition ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white/80 bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    {bos > 0 && <span className="absolute right-1.5 top-1.5 rounded-sm bg-pm-black/85 px-1.5 py-0.5 text-[10px] font-bold text-pm-gold-light">{bos} BO{bos > 1 ? "s" : ""}</span>}
+                    <span className={`absolute bottom-0 left-0 rounded-tr-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${riskTab(author.riskLevel)}`}>{author.riskLevel}</span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap gap-1"><Badge>{author.status}</Badge><Badge tone={riskTone(author.riskLevel)}>{author.riskLevel}</Badge>
-                      {(bosByAuthor.get(author.id)?.bos || 0) > 0 && <Badge tone={(bosByAuthor.get(author.id)!.bos >= 3) ? "late" : "gold"}>{bosByAuthor.get(author.id)!.bos} BO{bosByAuthor.get(author.id)!.bos > 1 ? "s" : ""}</Badge>}
-                      {(bosByAuthor.get(author.id)?.partners.size || 0) > 0 && <Badge tone="dark">{bosByAuthor.get(author.id)!.partners.size} parceiro(s)</Badge>}
+                  <div className="min-w-0 flex-1 border-t border-pm-line p-2.5">
+                    <p className="truncate font-bold leading-tight text-pm-black">{author.name}</p>
+                    <p className="mt-0.5 truncate text-xs text-pm-muted">Vulgo: {author.alias || "—"}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      <Badge>{author.status}</Badge>
+                      {partners > 0 && <Badge tone="dark">{partners} parc.</Badge>}
                     </div>
-                    <p className="mt-1 truncate font-black uppercase">{author.name}</p>
-                    <p className="truncate text-sm text-pm-muted">Vulgo: {author.alias || "—"}</p>
-                    <p className="mt-1 line-clamp-2 text-xs text-pm-muted">{folderId === "all" ? folderName(author.categoryId) : author.crimes || folderName(author.categoryId)}</p>
+                    <p className="mt-1.5 truncate text-[11px] text-pm-muted">{folderId === "all" ? folderName(author.categoryId) : author.crimes || folderName(author.categoryId)}</p>
                   </div>
-                  <MoreVertical className="h-4 w-4 shrink-0 text-pm-muted" />
                 </div>
               );
             })}
@@ -248,6 +259,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
       <MergePicker author={mergeWith} data={data} onClose={() => setMergeWith(null)} onPick={(other) => { const a = mergeWith!; setMergeWith(null); setMerging([a, other]); }} />
       <MergeModal open={merging.length > 1} authors={merging} data={data} onClose={() => setMerging([])} onDone={() => setSel(new Set())} />
       <ContextMenu at={menu?.at || null} title={menu?.kind === "card" ? menu.author.name : menu?.kind === "folder" ? `Pasta ${menu.folder.name}` : ""} items={menuItems} onClose={closeMenu} />
+      <ContextMenu at={moreAt} title="Mais ações" items={moreItems} onClose={() => setMoreAt(null)} />
       <FolderModal open={folderModal.open} folder={folderModal.folder} onClose={() => setFolderModal({ open: false, folder: null })} onSave={saveFolder} />
       <MoveModal open={moving.length > 0} count={moving.length} names={moveTargets.map((a) => a.name)} folders={folders}
         currentId={moveTargets.length === 1 ? moveTargets[0].categoryId : undefined}
