@@ -493,7 +493,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
                   {nucleoAnalysis.every((n) => !n.people.length) && <p className="text-xs text-pm-muted">Preencha a "Área de atuação" dos alvos no organograma para comparar.</p>}
                   {nucleoAnalysis.filter((n) => n.people.length).map((n) => (
                     <div key={n.name} className="rounded-sm border-l-4 bg-pm-cream/60 p-2 text-xs" style={{ borderColor: n.color }}>
-                      <p className="font-black uppercase">{n.name}</p>
+                      <p className="font-bold">{n.name}</p>
                       {n.people.map((p) => (
                         <div key={p.authorId} className="mt-1">
                           <p><b>{p.name}</b> · área {p.area}: {p.total ? <>{p.total - p.out.length} de {p.total} fato(s) dentro{p.out.length ? <b className="text-status-late"> · {p.out.length} fora</b> : ""}</> : "sem fato no mapa"}</p>
@@ -549,7 +549,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
                     const key = `home-${a.id}`;
                     return (
                       <div key={a.id} className={`mb-1.5 rounded-sm border p-2 ${active ? "border-pm-gold bg-pm-gold/10" : "border-pm-line"}`}>
-                        <p className="flex items-center gap-1.5 text-xs font-black uppercase"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{a.name}</p>
+                        <p className="flex items-center gap-1.5 text-xs font-bold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{a.name}</p>
                         <p className="truncate text-xs text-pm-muted">{[a.address, a.neighborhood, a.city].filter(Boolean).join(" — ") || "Sem endereço no card"}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {a.homeLat != null ? <Badge tone="done">No mapa</Badge> : <Badge>Sem local</Badge>}
@@ -646,7 +646,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
             <div className="space-y-2">
               {stats.perAuthor.map((s) => (
                 <button key={s.a.id} type="button" onClick={() => setFAuthors(new Set([s.a.id]))} className="block w-full rounded-sm border border-pm-line p-2 text-left text-xs hover:border-pm-gold">
-                  <p className="flex items-center gap-1.5 text-sm font-black uppercase"><span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.a.name}</p>
+                  <p className="flex items-center gap-1.5 text-sm font-bold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.a.name}</p>
                   <p>{s.n} fato(s){s.area ? ` · área ${(s.area / 1e6).toFixed(2)} km²` : ""}</p>
                   {s.avgHome !== null ? <p>Casa → fatos: média {formatDistance(s.avgHome)} (mín. {formatDistance(s.minHome!)} · máx. {formatDistance(s.maxHome!)})</p> : <p className="text-pm-muted">Residência não marcada.</p>}
                 </button>

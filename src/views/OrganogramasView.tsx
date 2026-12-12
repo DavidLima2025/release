@@ -133,7 +133,7 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
                 <button key={r.inv.id} type="button" disabled={!r.targets.length} onClick={() => choose(r.inv.id)}
                   className={`w-[210px] shrink-0 rounded-sm border p-2 text-left ${on ? "border-pm-gold bg-pm-gold/15" : "border-pm-line bg-white hover:border-pm-gold"} ${r.targets.length ? "" : "cursor-not-allowed opacity-50"}`}>
                   <p className="text-[10px] font-bold uppercase text-pm-muted">{r.inv.code}{r.inv.status !== "Em andamento" ? ` · ${r.inv.status}` : ""}</p>
-                  <p className="truncate text-sm font-black uppercase leading-tight">{r.inv.title}</p>
+                  <p className="truncate text-sm font-bold leading-tight">{r.inv.title}</p>
                   <p className="text-xs text-pm-muted">{r.targets.length ? `${r.targets.length} alvo(s) · ${r.nuclei} núcleo(s)${r.arrested ? ` · ${r.arrested} preso(s)` : ""}` : "sem alvos no dossiê"}</p>
                 </button>
               );
@@ -149,7 +149,7 @@ export function OrganogramasView({ data, api, onOpenInTargets, onOpenInvestigati
             <div className="flex gap-3 overflow-x-auto pb-1">
               {crossings.slice(0, 20).map((c) => (
                 <div key={c.authorId} className="w-[200px] shrink-0 text-xs">
-                  <p className="truncate font-black uppercase">{c.name}</p>
+                  <p className="truncate font-bold">{c.name}</p>
                   <div className="flex flex-wrap gap-1">
                     {c.at.map(({ inv, target }) => (
                       <button key={target.id} type="button" onClick={() => goTo(inv.id, target.id)} title={`${inv.title} — ${target.role}`}
@@ -280,7 +280,7 @@ function InvBoard({ row, data, api, zoom, crossOf, pick, onPick, onOpenFicha, on
         <div className="flex flex-wrap items-start gap-3 border-t border-pm-line bg-white p-3">
           <div className="grid h-20 w-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{p.photo ? <img src={p.photo} alt="" className="h-full w-full object-cover" /> : <Users className="h-6 w-6 text-pm-muted" />}</div>
           <div className="min-w-[220px] flex-1">
-            <p className="font-black uppercase">{p.name}{p.alias ? <span className="font-semibold normal-case text-pm-muted"> "{p.alias}"</span> : null}</p>
+            <p className="font-bold">{p.name}{p.alias ? <span className="font-semibold normal-case text-pm-muted"> "{p.alias}"</span> : null}</p>
             <p className="text-xs"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-[2px] align-middle" style={{ background: ROLE_COLOR[t.role] }} /><b>{t.role}</b> · {levelOf(t) + 1}º grau · núcleo {groupNameOfKey(groupKeyOf(t, inv.orgGroups)).toLowerCase()}{p.status ? ` · ${p.status}` : ""}</p>
             <p className="text-xs text-pm-muted">
               {boss ? <>chefe: <b className="text-[#C0201A]">{nameOfTarget(boss, data.authors)}</b></> : "sem chefe definido"} · comanda {targets.filter((x) => x.parentId === t.id).length} direto(s)

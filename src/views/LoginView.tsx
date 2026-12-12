@@ -34,23 +34,24 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
       <section className="relative hidden flex-col overflow-hidden lg:flex">
         <div className="relative flex flex-[1.2] items-end justify-center bg-pm-black pb-0">
           <div className="absolute inset-x-0 bottom-0 h-10 bg-[repeating-linear-gradient(110deg,#0b0b0c_0_28px,#1c1b1b_28px_40px,#3a3a3a_40px_42px)]" />
-          <PmmgShield className="relative z-10 -mb-24 h-80 w-auto" />
+          <PmmgShield className="anim-rise relative z-10 -mb-24 h-80 w-auto" />
         </div>
         <div className="flex flex-1 flex-col items-center justify-end bg-pm-gold px-10 pb-14 text-center">
-          <h1 className="font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI</h1>
-          <p className="mt-3 text-sm font-bold uppercase tracking-[0.3em] text-pm-black/80">Observar · Analisar · Antecipar</p>
+          <h1 className="anim-rise font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI</h1>
+          <p className="anim-rise mt-3 text-sm font-bold uppercase tracking-[0.3em] text-pm-black/80">Observar · Analisar · Antecipar</p>
         </div>
       </section>
 
       <section className="pm-stripe flex items-center justify-center bg-pm-cream p-6 lg:shadow-none">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 flex flex-col items-center text-center lg:hidden">
-            <PmmgShield className="h-28 w-auto" />
-            <h1 className="mt-4 font-display text-4xl font-black uppercase">SI</h1>
+        <div className="anim-stagger w-full max-w-sm">
+          <div className="mb-8 -mx-6 -mt-6 flex flex-col items-center border-b-4 border-pm-gold bg-pm-black px-6 pb-6 pt-9 text-center lg:hidden">
+            <PmmgShield className="h-24 w-auto" />
+            <p className="mt-3 font-display text-3xl font-black uppercase text-white">SI</p>
+            <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.24em] text-pm-gold-light">Observar · Analisar · Antecipar</p>
           </div>
           <p className="pm-eyebrow">Polícia Militar de Minas Gerais</p>
-          <h2 className="pm-title mt-1">Acesso restrito</h2>
-          <p className="pm-subtitle">Controle de demandas da Seção de Inteligência</p>
+          <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-pm-black">Acesso restrito</h2>
+          <p className="mt-1 text-sm text-pm-muted">Controle de demandas da Seção de Inteligência</p>
           <p className="mt-4 text-xs text-pm-muted">Acesso individual e registrado em auditoria. Esqueceu a senha? Procure o administrador do sistema.</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
             <Field label="Usuário"><Input name="username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus className="h-12" /></Field>
