@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "output": {
+      "situacao_cpf": "Situação do CPF",
+      "qsa": "Sócios (QSA)",
+      "situacao_cnpj": "Situação do CNPJ",
+      "processos": "Processos",
+      "mandados": "Mandados / medidas penais",
+      "publicacoes": "Publicações oficiais",
+      "veiculo": "Dados do veículo",
+      "bens": "Bens declarados",
+      "filiacao": "Filiação partidária",
+      "cartorios": "Cartórios / registros",
+      "operadora": "Operadora / portabilidade",
+      "sancoes": "Sanções",
+      "endereco": "Endereço",
+      "vinculos": "Vínculos"
+    }
+  },
+  "fontes": [
+    { "n": "Receita Federal — Situação cadastral do CPF", "c": "Pessoa física / CPF", "of": true, "d": "Confere nome e situação do CPF (pede a data de nascimento).", "i": ["cpf"], "o": ["situacao_cpf"], "k": [{ "u": "https://servicos.receita.fazenda.gov.br/Servicos/CPF/ConsultaSituacao/ConsultaPublica.asp" }] },
+    { "n": "Portal da Transparência — Pessoa física", "c": "Pessoa física / CPF", "of": true, "d": "Benefícios sociais, vínculo de servidor federal, viagens e sanções ligadas à pessoa. Consulta aberta e gratuita (CGU).", "i": ["cpf", "nome"], "o": ["vinculos", "sancoes"], "k": [{ "u": "https://portaltransparencia.gov.br/pessoa-fisica/busca" }] },
+    { "n": "Receita Federal — Consulta CNPJ (QSA)", "c": "Empresa / CNPJ", "of": true, "d": "Situação cadastral, endereço, atividade (CNAE) e quadro de sócios (QSA) direto da Receita.", "i": ["cnpj"], "o": ["qsa", "situacao_cnpj", "endereco"], "k": [{ "u": "https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_Solicitacao.asp" }] },
+    { "n": "Sintegra — Inscrição estadual", "c": "Empresa / CNPJ", "of": true, "d": "Inscrição estadual e situação fiscal da empresa; escolha o estado.", "i": ["cnpj"], "o": ["situacao_cnpj"], "k": [{ "u": "http://www.sintegra.gov.br/" }] },
+    { "n": "JUCEMG — Registro de empresas", "c": "Empresa / CNPJ", "of": true, "d": "Empresas registradas em MG, sócios, atos, falência/recuperação e bloqueio de CPF.", "i": ["cnpj", "razao_social", "nome"], "o": ["qsa", "situacao_cnpj"], "k": [{ "u": "https://jucemg.mg.gov.br/", "uf": "MG" }] },
+    { "n": "SEF-MG — Contribuinte / Sintegra MG", "c": "Empresa / CNPJ", "of": true, "d": "Situação de contribuinte e inscrição estadual em Minas Gerais.", "i": ["cnpj"], "o": ["situacao_cnpj"], "k": [{ "u": "https://www.fazenda.mg.gov.br/", "uf": "MG" }] },
+    { "n": "CNJ / Jus.br — Consulta processual unificada", "c": "Processos judiciais", "of": true, "d": "Processos em vários tribunais a partir de um único acesso.", "i": ["nome", "cpf", "cnpj", "numero_processo"], "o": ["processos"], "k": [{ "u": "https://www.jus.br/" }] },
+    { "n": "TJMG — Consulta processual (PJe)", "c": "Processos judiciais", "of": true, "d": "Andamento de processos do Tribunal de Justiça de MG.", "i": ["nome", "numero_processo"], "o": ["processos"], "k": [{ "l": "PJe TJMG", "u": "https://pje-consulta-publica.tjmg.jus.br/", "uf": "MG" }] },
+    { "n": "TJMG — Consulta pública (eproc)", "c": "Processos judiciais", "of": true, "d": "Consulta pública no eproc (número do processo + chave).", "i": ["numero_processo"], "o": ["processos"], "k": [{ "l": "eproc 1º grau", "u": "https://eproc-consulta-publica-1g.tjmg.jus.br/eproc/externo_controlador.php?acao=processo_consulta_publica", "uf": "MG" }] },
+    { "n": "TRF6 — Justiça Federal em Minas Gerais", "c": "Processos judiciais", "of": true, "d": "Processos da Justiça Federal da 6ª Região (MG).", "i": ["nome", "numero_processo", "cnpj"], "o": ["processos"], "k": [{ "u": "https://www.trf6.jus.br/", "uf": "MG" }] },
+    { "n": "BNMP 3.0 (CNJ) — Mandados e medidas penais", "c": "Mandados e prisões", "of": true, "d": "Área pública do Banco Nacional de Medidas Penais e Prisões: mandados de prisão e medidas em vigor. Recomendado aos órgãos de segurança.", "i": ["nome", "cpf"], "o": ["mandados"], "k": [{ "u": "https://bnmp.cnj.jus.br/" }] },
+    { "n": "Banco de Sanções — CEIS / CNEP / CEPIM (CGU)", "c": "Sanções e idoneidade", "of": true, "d": "Empresas e pessoas inidôneas, suspensas, punidas ou impedidas.", "i": ["cnpj", "cpf", "razao_social"], "o": ["sancoes"], "k": [{ "l": "CEIS/CNEP", "u": "https://portaltransparencia.gov.br/sancoes" }, { "l": "CEPIM", "u": "https://portaltransparencia.gov.br/sancoes/cepim" }] },
+    { "n": "TCU — Inidôneos e inabilitados", "c": "Sanções e idoneidade", "of": true, "d": "Responsáveis declarados inidôneos ou com contas julgadas irregulares pelo TCU.", "i": ["cnpj", "cpf", "nome"], "o": ["sancoes"], "k": [{ "u": "https://contas.tcu.gov.br/ords/f?p=INABILITADO:INIDONEOS" }] },
+    { "n": "CNJ — Improbidade e inelegibilidade (CNCIAI)", "c": "Sanções e idoneidade", "of": true, "d": "Condenações por improbidade administrativa e casos de inelegibilidade.", "i": ["nome", "cpf", "cnpj"], "o": ["sancoes"], "k": [{ "u": "https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php" }] },
+    { "n": "TCE-MG — Fiscalização estadual", "c": "Sanções e idoneidade", "of": true, "d": "Contas e fiscalização de gestores e órgãos públicos de MG.", "i": ["nome", "cnpj", "municipio"], "o": ["sancoes"], "k": [{ "u": "https://www.tce.mg.gov.br/", "uf": "MG" }] },
+    { "n": "DOU — Imprensa Nacional", "c": "Diário oficial / publicações", "of": true, "d": "Diário Oficial da União: atos, nomeações, editais e empresas.", "i": ["nome", "cnpj"], "o": ["publicacoes"], "k": [{ "u": "https://www.in.gov.br/consulta/" }] },
+    { "n": "Jornal Minas Gerais — Diário Oficial do Estado", "c": "Diário oficial / publicações", "of": true, "d": "Acervo do Diário Oficial de MG desde 1892; busca por nome e data.", "i": ["nome"], "o": ["publicacoes"], "k": [{ "u": "https://www.jornalminasgerais.mg.gov.br/", "uf": "MG" }] },
+    { "n": "TJMG — Diário do Judiciário (DJe)", "c": "Diário oficial / publicações", "of": true, "d": "Publicações e intimações do Judiciário mineiro.", "i": ["nome", "numero_processo"], "o": ["publicacoes"], "k": [{ "u": "https://www.tjmg.jus.br/portal-tjmg/dje/", "uf": "MG" }] },
+    { "n": "Querido Diário (OKBR) — Diários municipais", "c": "Diário oficial / publicações", "of": true, "d": "Busca em diários oficiais de municípios de todo o país.", "i": ["nome", "municipio"], "o": ["publicacoes"], "k": [{ "u": "https://queridodiario.ok.org.br/" }] },
+    { "n": "TSE — DivulgaCand / Contas", "c": "Eleitoral", "of": true, "d": "Candidatos: bens declarados, doações e prestação de contas de campanha.", "i": ["nome", "cnpj"], "o": ["bens"], "k": [{ "u": "https://divulgacandcontas.tse.jus.br/" }] },
+    { "n": "TSE — Serviços ao eleitor (filiação, situação)", "c": "Eleitoral", "of": true, "d": "Autoatendimento do eleitor: situação eleitoral e filiação partidária.", "i": ["nome", "titulo_eleitor"], "o": ["filiacao"], "k": [{ "u": "https://www.tse.jus.br/servicos-eleitorais" }] },
+    { "n": "Portal Gov.br — Consultar veículo", "c": "Veículos", "of": true, "d": "Situação e restrições do veículo (exige login gov.br).", "i": ["placa", "renavam"], "o": ["veiculo"], "k": [{ "u": "https://www.gov.br/pt-br/servicos/consultar-situacao-de-veiculo" }] },
+    { "n": "Detran-MG — Veículos e condutores", "c": "Veículos", "of": true, "d": "Serviços de veículo e CNH em MG (parte exige login do proprietário).", "i": ["placa", "renavam"], "o": ["veiculo"], "k": [{ "u": "https://www.detran.mg.gov.br/", "uf": "MG" }] },
+    { "n": "ABR Telecom — Operadora / portabilidade", "c": "Telefonia", "of": true, "d": "Descobre a operadora atual de um número (consulta de portabilidade).", "i": ["telefone"], "o": ["operadora"], "k": [{ "u": "https://consultanumero.abrtelecom.com.br/consultanumero/consulta/consultaSituacaoAtualCtg" }] },
+    { "n": "OAB — Cadastro Nacional de Advogados (CNA)", "c": "Profissionais", "of": true, "d": "Confere inscrição, seccional e situação de advogado(a).", "i": ["nome", "oab"], "o": ["vinculos"], "k": [{ "u": "https://cna.oab.org.br/" }] },
+    { "n": "Registro Civil — Central (CRC)", "c": "Cartórios e registros", "of": true, "d": "Localiza em qual cartório há registro de nascimento, casamento ou óbito.", "i": ["nome"], "o": ["cartorios"], "k": [{ "u": "https://www.registrocivil.org.br/" }] },
+    { "n": "ONR / Registradores — Registro de imóveis (SREI)", "c": "Cartórios e registros", "of": true, "d": "Pesquisa de bens imóveis e certidões (serviço pago por requisição).", "i": ["nome", "cnpj"], "o": ["cartorios", "bens"], "k": [{ "u": "https://www.registradores.org.br/" }] },
+    { "n": "INCRA — SIGEF (imóveis rurais)", "c": "Imóveis rurais", "of": true, "d": "Certificação e georreferenciamento de imóveis rurais.", "i": ["coordenadas", "nome"], "o": ["bens"], "k": [{ "u": "https://sigef.incra.gov.br/" }] },
+    { "n": "SICAR — Cadastro Ambiental Rural", "c": "Imóveis rurais", "of": true, "d": "Consulta pública de imóveis rurais inscritos no CAR.", "i": ["coordenadas", "municipio"], "o": [], "k": [{ "u": "https://consultapublica.car.gov.br/publico/imoveis/index" }] },
+    { "n": "Transparência MG — Servidores e despesas", "c": "Transparência / servidores", "of": true, "d": "Servidores estaduais, remuneração, despesas e contratos de MG.", "i": ["nome", "cpf"], "o": ["vinculos"], "k": [{ "u": "https://www.transparencia.mg.gov.br/", "uf": "MG" }] },
+    { "n": "IBGE — Cidades e territórios", "c": "Geo e territorial", "of": true, "d": "Dados de municípios, códigos IBGE e divisões territoriais.", "i": ["municipio"], "o": [], "k": [{ "u": "https://cidades.ibge.gov.br/" }] }
+  ]
+}

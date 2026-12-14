@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ExternalLink, Loader2, Search, ShieldAlert, ShieldCheck, Star } from "lucide-react";
+import { BadgeCheck, ExternalLink, Loader2, Search, ShieldAlert, ShieldCheck, Star } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
-type Fonte = { n: string; c: string; d?: string; i?: string[]; o?: string[]; t?: string; k: Link[] };
+type Fonte = { n: string; c: string; d?: string; i?: string[]; o?: string[]; t?: string; of?: boolean; k: Link[] };
 type Dados = { meta: { commit: string; data: string; total: number; input: Record<string, string>; output: Record<string, string> }; fontes: Fonte[] };
 
 const FAV_KEY = "si6_osint_favoritas";
@@ -28,7 +28,15 @@ export function OsintView() {
   const [fav, setFav] = useState<string[]>(lerFav);
   const [limite, setLimite] = useState(60);
 
-  useEffect(() => { import("../data/osint-brazuca.json").then((m) => setDados((m as any).default as Dados)); }, []);
+  useEffect(() => {
+    Promise.all([import("../data/osint-brazuca.json"), import("../data/osint-oficial.json")]).then(([b, o]) => {
+      const bz = (b as any).default as Dados;
+      const of = (o as any).default as { meta: { output: Record<string, string> }; fontes: Fonte[] };
+      const nomes = new Set(of.fontes.map((f) => norm(f.n)));
+      const fontes = [...of.fontes, ...bz.fontes.filter((f) => !nomes.has(norm(f.n)))];
+      setDados({ meta: { ...bz.meta, output: { ...bz.meta.output, ...of.meta.output }, total: fontes.length }, fontes });
+    });
+  }, []);
   useEffect(() => { setLimite(60); }, [q, cat, tem, soFav]);
 
   const cats = useMemo(() => {
@@ -65,7 +73,7 @@ export function OsintView() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas federais e de Minas Gerais, organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar.`}</p>
+      <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas federais e de Minas Gerais, organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar. As fontes `}<span className="inline-flex items-center gap-1 align-middle font-bold text-pm-ink"><BadgeCheck className="h-3.5 w-3.5 text-pm-gold-dark" />Oficiais</span>{` são portais de órgãos públicos, verificados pela SI.`}</p>
 
       <Card><CardContent className="flex items-start gap-2 p-3">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-pm-gold-dark" />
@@ -107,7 +115,10 @@ export function OsintView() {
           <Card key={`${f.c}/${f.n}`}><CardContent className="space-y-2 p-3">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-pm-gold-dark">{f.c}</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-pm-gold-dark">{f.c}</p>
+                  {f.of && <span className="inline-flex items-center gap-1 rounded-sm bg-pm-black px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-pm-gold-light"><BadgeCheck className="h-3 w-3" />Oficial</span>}
+                </div>
                 <h3 className="font-bold leading-tight [overflow-wrap:anywhere]">{f.n}</h3>
               </div>
               <button type="button" title={fav.includes(f.n) ? "Tirar das favoritas" : "Marcar como favorita"} onClick={() => toggleFav(f.n)} className="rounded-sm p-1 hover:bg-pm-line/40">
@@ -136,7 +147,7 @@ export function OsintView() {
       {lista.length > limite && <div className="flex justify-center"><button type="button" onClick={() => setLimite((n) => n + 60)} className="rounded-sm border border-pm-line bg-white px-4 py-2 text-sm font-bold">Mostrar mais ({lista.length - limite})</button></div>}
 
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">
-        Lista do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}. Mantidas apenas as fontes federais e de Minas Gerais. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
+        Fontes <b>Oficiais</b> (com selo): portais de órgãos públicos federais e de Minas Gerais, curados e verificados pela Seção de Inteligência. As demais vêm do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}, mantidas apenas as federais e de Minas Gerais. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
       </p>
     </div>
   );
