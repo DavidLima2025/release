@@ -33,6 +33,12 @@ const WIN_ANSI_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—�
 const clean = (t: string) => String(t ?? "").replace(/\t/g, " ").replace(/[‐-‒]/g, "-").replace(/→/g, "->").replace(/[“”]/g, '"')
   .replace(/[^\n\x20-\x7E\xA0-\xFF]/g, (c) => (WIN_ANSI_EXTRA.includes(c) ? c : "?"));
 
+function roundedRect(page: PDFPage, x: number, yBottom: number, width: number, height: number, r: number, color?: ReturnType<typeof rgb>, borderColor?: ReturnType<typeof rgb>, borderWidth = 0) {
+  const rr = Math.max(0, Math.min(r, width / 2, height / 2));
+  const p = `M ${rr} 0 H ${width - rr} Q ${width} 0 ${width} ${rr} V ${height - rr} Q ${width} ${height} ${width - rr} ${height} H ${rr} Q 0 ${height} 0 ${height - rr} V ${rr} Q 0 0 ${rr} 0 Z`;
+  page.drawSvgPath(p, { x, y: yBottom + height, color, borderColor, borderWidth });
+}
+
 function wrap(text: string, font: PDFFont, size: number, width: number) {
   const out: string[] = [];
   for (const para of clean(text).split("\n")) {
@@ -256,11 +262,10 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
       { big: String(bosTotal), small: "BOs somados", alert: bosTotal > 0 },
       { big: String(roles.size), small: "Funções" },
     ];
-    const CWd = A4W - 2 * M; const gap = 1; const bw = (CWd - gap * (items.length - 1)) / items.length; const bh = 44;
-    page.drawRectangle({ x: M, y: y - bh, width: CWd, height: bh, color: LINE });
+    const CWd = A4W - 2 * M; const gap = 6; const bw = (CWd - gap * (items.length - 1)) / items.length; const bh = 44;
     items.forEach((it, i) => {
       const bx = M + i * (bw + gap);
-      page.drawRectangle({ x: bx, y: y - bh, width: bw, height: bh, color: CREAM });
+      roundedRect(page, bx, y - bh, bw, bh, 7, CREAM, LINE, 0.8);
       const big = clean(it.big); const bwd = bold.widthOfTextAtSize(big, 16);
       T(big, bx + (bw - bwd) / 2, y - 24, 16, bold, it.alert ? RED : BLACK);
       const sm = clean(it.small.toUpperCase()); const sw = regular.widthOfTextAtSize(sm, 6.5);

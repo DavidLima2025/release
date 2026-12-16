@@ -466,6 +466,12 @@ function cover(w: Writer, model: ReportModel, logo?: PDFImage) {
   center(model.year, PAGE_H - 2.5 * CM, 12, w.fonts.bold);
 }
 
+function roundedRect(page: PDFPage, x: number, yBottom: number, width: number, height: number, r: number, color?: ReturnType<typeof rgb>, borderColor?: ReturnType<typeof rgb>, borderWidth = 0) {
+  const rr = Math.max(0, Math.min(r, width / 2, height / 2));
+  const p = `M ${rr} 0 H ${width - rr} Q ${width} 0 ${width} ${rr} V ${height - rr} Q ${width} ${height} ${width - rr} ${height} H ${rr} Q 0 ${height} 0 ${height - rr} V ${rr} Q 0 0 ${rr} 0 Z`;
+  page.drawSvgPath(p, { x, y: yBottom + height, color, borderColor, borderWidth });
+}
+
 // Página de panorama: faixa de indicadores no padrão visual da ficha/dossiê.
 function panoramaPage(w: Writer, model: ReportModel, logo?: PDFImage) {
   const page = w.addPage(false);
@@ -494,8 +500,7 @@ function panoramaPage(w: Writer, model: ReportModel, logo?: PDFImage) {
   const yTop = PAGE_H - 150;
   tiles.forEach((t, i) => {
     const x = M_LEFT + i * (bw + gap);
-    page.drawRectangle({ x, y: yTop - bh, width: bw, height: bh, color: CREAM, borderColor: GOLD, borderWidth: 1 });
-    page.drawRectangle({ x, y: yTop - 4, width: bw, height: 4, color: GOLD });
+    roundedRect(page, x, yTop - bh, bw, bh, 9, CREAM, GOLD, 1);
     const big = clean(t.big); let bs = 30; while (w.fonts.bold.widthOfTextAtSize(big, bs) > bw - 12 && bs > 10) bs -= 1;
     const bwd = w.fonts.bold.widthOfTextAtSize(big, bs);
     page.drawText(big, { x: x + (bw - bwd) / 2, y: yTop - bh / 2 - bs * 0.2, size: bs, font: w.fonts.bold, color: BLACK });
