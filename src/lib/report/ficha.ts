@@ -1,6 +1,7 @@
 // Ficha individual do alvo (A4, uso reservado), gerada no navegador com pdf-lib.
-import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb } from "pdf-lib";
 import type { ReportImage } from "./model";
+import { embedReportFonts } from "./fonts";
 
 export type FichaInput = {
   name: string; alias: string; status: string; riskLevel: string; folder: string;
@@ -89,8 +90,7 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   doc.setTitle(clean(`Ficha de alvo — ${input.name}`));
   doc.setSubject("RESERVADO");
   doc.setProducer("Seção de Inteligência");
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const { regular, bold } = await embedReportFonts(doc);
   const embed = async (img?: ReportImage) => (img ? (img.type === "png" ? doc.embedPng(img.bytes) : doc.embedJpg(img.bytes)) : undefined);
   const logo = await embed(input.logo);
   const photo = await embed(input.photo);

@@ -6,8 +6,9 @@
 // das ilustrações (fonte 10); referências alinhadas à esquerda em espaço simples.
 // A capa segue o modelo visual da PMMG (faixas preta e dourada com o brasão).
 
-import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, degrees, rgb } from "pdf-lib";
 import { layoutOrganogram, ROLE_COLOR, STAGES, stageIndex } from "../investigation";
+import { embedReportFonts } from "./fonts";
 import type { Block, ReportModel, ReportPerson, Rich } from "./model";
 import { dateBr, linkedSources, sourceShortLabel } from "./model";
 
@@ -573,12 +574,7 @@ async function embed(doc: PDFDocument, img?: { bytes: Uint8Array; type: string }
 
 export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  const fonts: Fonts = {
-    regular: await doc.embedFont(StandardFonts.Helvetica),
-    bold: await doc.embedFont(StandardFonts.HelveticaBold),
-    italic: await doc.embedFont(StandardFonts.HelveticaOblique),
-    boldItalic: await doc.embedFont(StandardFonts.HelveticaBoldOblique),
-  };
+  const fonts: Fonts = await embedReportFonts(doc);
   doc.setTitle(`${model.subtitle} — ${model.title}`);
   doc.setAuthor(model.authors.join(", "));
   doc.setSubject(model.classification ? `${model.classification} — ${model.code}` : model.code);
