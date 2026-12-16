@@ -246,6 +246,28 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
   header(A4W, A4H, "RELAÇÃO DE ALVOS E VÍNCULOS");
   let y = A4H - 100;
   const newPage = () => { footer("Relação"); header(A4W, A4H, "RELAÇÃO DE ALVOS E VÍNCULOS"); y = A4H - 100; };
+  // Faixa de indicadores do levantamento (mesma identidade da ficha de alvo).
+  {
+    const bosTotal = targets.reduce((s, t) => s + (people.get(t.id)?.bos || 0), 0);
+    const roles = new Set(targets.map((t) => people.get(t.id)?.role || t.role).filter(Boolean));
+    const items: { big: string; small: string; alert?: boolean }[] = [
+      { big: String(targets.length), small: "Alvos" },
+      { big: String(links.length), small: "Vínculos" },
+      { big: String(bosTotal), small: "BOs somados", alert: bosTotal > 0 },
+      { big: String(roles.size), small: "Funções" },
+    ];
+    const CWd = A4W - 2 * M; const gap = 1; const bw = (CWd - gap * (items.length - 1)) / items.length; const bh = 44;
+    page.drawRectangle({ x: M, y: y - bh, width: CWd, height: bh, color: LINE });
+    items.forEach((it, i) => {
+      const bx = M + i * (bw + gap);
+      page.drawRectangle({ x: bx, y: y - bh, width: bw, height: bh, color: CREAM });
+      const big = clean(it.big); const bwd = bold.widthOfTextAtSize(big, 16);
+      T(big, bx + (bw - bwd) / 2, y - 24, 16, bold, it.alert ? RED : BLACK);
+      const sm = clean(it.small.toUpperCase()); const sw = regular.widthOfTextAtSize(sm, 6.5);
+      T(sm, bx + (bw - sw) / 2, y - 37, 6.5, regular, MUTED);
+    });
+    y -= bh + 14;
+  }
   const sectionTitle = (t: string) => {
     if (y < 120) newPage();
     page.drawRectangle({ x: M, y: y - 3, width: 3, height: 13, color: GOLD });
