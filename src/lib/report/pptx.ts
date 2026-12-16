@@ -108,6 +108,25 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
     { text: v || "—", options: { fill: { color: i % 2 ? "E6E6E6" : "CFCFCF" } } },
   ]), { ...tableStyle, x: 9.0, y: 1.75, w: 3.7, colW: [1.4, 2.3], rowH: 0.42 });
 
+  // ---------- Panorama (indicadores, mesma identidade da ficha) ----------
+  {
+    const panorama = content("Panorama", "Indicadores do levantamento");
+    const tiles: { big: string; small: string }[] = [
+      { big: String(model.people.length), small: "Alvos" },
+      { big: String(model.input.links.length), small: "Vínculos" },
+      { big: String(model.input.items.filter((i) => i.includeInReport).length), small: "Fontes" },
+      { big: STAGES[stageIndex(inv.stage)].name, small: "Etapa" },
+    ];
+    const n = tiles.length; const gap = 0.35; const tw = (11.4 - gap * (n - 1)) / n; const th = 2.3; const ty = 2.7; const x0 = 1.3;
+    tiles.forEach((t, i) => {
+      const tx = x0 + i * (tw + gap);
+      panorama.addShape(pptx.ShapeType.rect, { x: tx, y: ty, w: tw, h: th, fill: { color: CREAM }, line: { color: GOLD, width: 1 } });
+      panorama.addShape(pptx.ShapeType.rect, { x: tx, y: ty, w: tw, h: 0.09, fill: { color: GOLD }, line: { color: GOLD, width: 0 } });
+      panorama.addText(t.big, { x: tx, y: ty + 0.45, w: tw, h: 1.1, align: "center", valign: "middle", fontFace: TITLE_FONT, fontSize: 40, color: BLACK, fit: "shrink", margin: 0 });
+      panorama.addText(t.small.toUpperCase(), { x: tx, y: ty + 1.65, w: tw, h: 0.4, align: "center", fontFace: BODY_FONT, fontSize: 13, color: INK, charSpacing: 2, margin: 0 });
+    });
+  }
+
   // ---------- Seções de texto ----------
   const textSlides = (title: string, texts: string[], subtitle?: string) => {
     chunks(texts).forEach((part, i, all) => {
