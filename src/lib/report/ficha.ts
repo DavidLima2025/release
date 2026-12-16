@@ -29,7 +29,12 @@ const GOLD = rgb(0.608, 0.541, 0.361);
 const CREAM = rgb(0.953, 0.941, 0.906);
 const LINE = rgb(0.86, 0.84, 0.79);
 const RED = rgb(0.72, 0.1, 0.1);
+const AMBER = rgb(0.69, 0.49, 0.1);
+const PURPLE = rgb(0.42, 0.24, 0.56);
 const WHITE = rgb(1, 1, 1);
+
+const natColorOf = (crime: string) =>
+  /FURTO/i.test(crime) ? RED : /AVERIGU/i.test(crime) ? AMBER : /PRIS/i.test(crime) ? PURPLE : BLACK;
 
 const WIN_ANSI_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
 const clean = (t: string) => String(t ?? "").replace(/\t/g, " ").replace(/[‐-‒]/g, "-").replace(/→/g, "->")
@@ -119,11 +124,40 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   const paragraph = (t: string, size = 10, font = regular, color = INK) => {
     for (const line of wrap(t, font, size, CW)) { ensure(size + 4); text(line, M, y, size, font, color); y -= size + 4; }
   };
+  // Faixa de indicadores rápidos (5 blocos).
+  const statBand = (items: { big: string; small: string; alert?: boolean }[]) => {
+    if (!items.length) return;
+    const n = items.length; const gap = 1; const bw = (CW - gap * (n - 1)) / n; const bh = 46;
+    ensure(bh + 10);
+    page.drawRectangle({ x: M, y: y - bh, width: CW, height: bh, color: LINE });
+    items.forEach((it, i) => {
+      const bx = M + i * (bw + gap);
+      page.drawRectangle({ x: bx, y: y - bh, width: bw, height: bh, color: CREAM });
+      const big = clean(it.big); const bwd = bold.widthOfTextAtSize(big, 16);
+      text(big, bx + (bw - bwd) / 2, y - 24, 16, bold, it.alert ? RED : BLACK);
+      const sm = clean(it.small.toUpperCase()); const sw = regular.widthOfTextAtSize(sm, 6.5);
+      text(sm, bx + (bw - sw) / 2, y - 38, 6.5, regular, MUTED);
+    });
+    y -= bh + 8;
+  };
+  // Linha de etiquetas (chips) com quebra automática.
+  const chipRow = (labels: string[]) => {
+    const chh = 16; let cxx = M; ensure(chh + 6);
+    for (const raw of labels) {
+      const lab = clean(raw.trim()); if (!lab) continue;
+      const twd = regular.widthOfTextAtSize(lab, 9);
+      if (cxx + twd + 14 > W - M) { cxx = M; y -= chh + 6; ensure(chh + 6); }
+      page.drawRectangle({ x: cxx, y: y - 4, width: twd + 14, height: chh, color: CREAM, borderColor: LINE, borderWidth: 0.5 });
+      text(lab, cxx + 7, y, 9, regular, INK);
+      cxx += twd + 14 + 7;
+    }
+    y -= chh + 2;
+  };
 
   header(true);
 
   // Bloco de identificação: foto + nome.
-  const photoW = 128; const photoH = 170;
+  const photoW = 150; const photoH = 200;
   const top = y;
   page.drawRectangle({ x: M, y: top - photoH, width: photoW, height: photoH, color: CREAM, borderColor: LINE, borderWidth: 0.8 });
   if (photo) {
@@ -162,12 +196,30 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   ty -= h1 + 4;
   y = Math.min(ty, top - photoH - 16);
 
+  // Indicadores rápidos do alvo (calculados a partir dos dados).
+  if (input.occurrences.length) {
+    const years = input.occurrences.map((o) => o.date).filter((d) => /^\d{4}/.test(d)).map((d) => Number(d.slice(0, 4)));
+    const span = years.length ? (Math.min(...years) === Math.max(...years) ? `${Math.max(...years)}` : `${Math.min(...years)}–${String(Math.max(...years)).slice(2)}`) : "—";
+    const furtos = input.occurrences.filter((o) => /FURTO/i.test(o.crime)).length;
+    const band: { big: string; small: string; alert?: boolean }[] = [
+      { big: String(input.occurrences.length), small: "Boletins", alert: true },
+    ];
+    if (furtos) band.push({ big: String(furtos), small: "Furtos", alert: true });
+    if (input.companions?.length) band.push({ big: String(input.companions.length), small: "Envolvidos" });
+    band.push({ big: span, small: "Atividade" });
+    band.push({ big: String(input.investigations.length), small: "Levantamentos" });
+    statBand(band.slice(0, 5));
+  }
+
   section("Endereço");
   paragraph([input.address, input.neighborhood, input.city].filter(Boolean).join(" — ") || "Não informado.");
   if (input.home) paragraph(`Residência no mapa: ${input.home}`, 9, regular, MUTED);
 
   section("Crimes / modus operandi");
-  paragraph(input.crimes || "Não informado.");
+  {
+    const parts = (input.crimes || "").split(/;|\n/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length) chipRow(parts); else paragraph("Não informado.");
+  }
 
   if (input.extra?.length) {
     section("Dados adicionais");
@@ -182,11 +234,28 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
 
   if (input.companions?.length) {
     section(`Envolvidos juntos (${input.companions.length})`);
-    for (const c of input.companions) {
-      paragraph(`${c.name}${c.alias ? ` ("${c.alias}")` : ""} — ${c.together}`, 10, bold);
-      paragraph(`REDS: ${c.reds}`, 9, regular, MUTED);
-      y -= 2;
+    const cardGap = 9; const cw2 = (CW - cardGap) / 2; const pad = 10;
+    const nameOf = (c: { name: string; alias: string }) => `${c.name}${c.alias ? ` ("${c.alias}")` : ""}`;
+    for (let i = 0; i < input.companions.length; i += 2) {
+      const row = input.companions.slice(i, i + 2);
+      const metrics = row.map((c) => {
+        const nameLines = wrap(nameOf(c), bold, 9.5, cw2 - pad * 2).slice(0, 2);
+        const redLines = wrap(`REDS: ${c.reds}`, regular, 8, cw2 - pad * 2).slice(0, 2);
+        return { nameLines, redLines, h: 12 + nameLines.length * 11 + redLines.length * 9 + 6 };
+      });
+      const hRow = Math.max(34, ...metrics.map((m) => m.h));
+      ensure(hRow + cardGap);
+      row.forEach((_c, j) => {
+        const cx = M + j * (cw2 + cardGap);
+        page.drawRectangle({ x: cx, y: y - hRow, width: cw2, height: hRow, color: WHITE, borderColor: LINE, borderWidth: 0.6 });
+        let yy = y - 14;
+        metrics[j].nameLines.forEach((l, k) => text(l, cx + pad, yy - k * 11, 9.5, bold, BLACK));
+        yy -= metrics[j].nameLines.length * 11 + 2;
+        metrics[j].redLines.forEach((l, k) => text(l, cx + pad, yy - k * 9, 8, regular, MUTED));
+      });
+      y -= hRow + cardGap;
     }
+    y -= 2;
   }
 
   if (input.occurrences.length) {
@@ -206,7 +275,13 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
       ensure(hRow + 4);
       if (idx % 2 === 0) page.drawRectangle({ x: M, y: y - hRow + 9, width: CW, height: hRow, color: CREAM });
       let x = M + 4;
-      wrapped.forEach((lines, i) => { lines.forEach((l, j) => text(l, x, y - j * 11, 8.5, i === 2 && j === 0 ? bold : regular)); x += cols[i]; });
+      wrapped.forEach((lines, i) => {
+        lines.forEach((l, j) => {
+          const isNat = i === 2 && j === 0;
+          text(l, x, y - j * 11, 8.5, isNat ? bold : regular, isNat ? natColorOf(o.crime) : INK);
+        });
+        x += cols[i];
+      });
       y -= hRow;
     });
     y -= 4;
@@ -250,7 +325,11 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
 
   if (input.attachments.length) {
     section("Documentos anexados ao card");
-    for (const a of input.attachments.slice(0, 25)) paragraph(`• ${a}`, 9);
+    for (const a of input.attachments.slice(0, 25)) {
+      // Mantém apenas o número do B.O. (REDS) e o papel, sem o nome do arquivo.
+      const onlyReds = a.replace(/^.*?[—–-]\s*(REDS\b)/i, "$1");
+      paragraph(`• ${onlyReds}`, 9);
+    }
   }
 
   // Rodapé e numeração.
