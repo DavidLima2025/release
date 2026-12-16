@@ -33,8 +33,20 @@ const AMBER = rgb(0.69, 0.49, 0.1);
 const PURPLE = rgb(0.42, 0.24, 0.56);
 const WHITE = rgb(1, 1, 1);
 
+const SAND = rgb(0.914, 0.894, 0.839);
+const GOLD_DARK = rgb(0.478, 0.424, 0.271);
+
 const natColorOf = (crime: string) =>
   /FURTO/i.test(crime) ? RED : /AVERIGU/i.test(crime) ? AMBER : /PRIS/i.test(crime) ? PURPLE : BLACK;
+
+// Retângulo de cantos arredondados (via SVG path). yBottom = borda inferior em coordenadas pdf-lib.
+function roundedRect(page: PDFPage, x: number, yBottom: number, width: number, height: number, r: number, color?: ReturnType<typeof rgb>, borderColor?: ReturnType<typeof rgb>, borderWidth = 0) {
+  const rr = Math.max(0, Math.min(r, width / 2, height / 2));
+  const p = `M ${rr} 0 H ${width - rr} Q ${width} 0 ${width} ${rr} V ${height - rr} Q ${width} ${height} ${width - rr} ${height} H ${rr} Q 0 ${height} 0 ${height - rr} V ${rr} Q 0 0 ${rr} 0 Z`;
+  page.drawSvgPath(p, { x, y: yBottom + height, color, borderColor, borderWidth });
+}
+
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((c) => /[A-Za-zÀ-ÿ]/.test(c)).slice(0, 2).join("").toUpperCase() || "?";
 
 const WIN_ANSI_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
 const clean = (t: string) => String(t ?? "").replace(/\t/g, " ").replace(/[‐-‒]/g, "-").replace(/→/g, "->")
@@ -127,12 +139,11 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
   // Faixa de indicadores rápidos (5 blocos).
   const statBand = (items: { big: string; small: string; alert?: boolean }[]) => {
     if (!items.length) return;
-    const n = items.length; const gap = 1; const bw = (CW - gap * (n - 1)) / n; const bh = 46;
+    const n = items.length; const gap = 6; const bw = (CW - gap * (n - 1)) / n; const bh = 46;
     ensure(bh + 10);
-    page.drawRectangle({ x: M, y: y - bh, width: CW, height: bh, color: LINE });
     items.forEach((it, i) => {
       const bx = M + i * (bw + gap);
-      page.drawRectangle({ x: bx, y: y - bh, width: bw, height: bh, color: CREAM });
+      roundedRect(page, bx, y - bh, bw, bh, 7, CREAM, LINE, 0.8);
       const big = clean(it.big); const bwd = bold.widthOfTextAtSize(big, 16);
       text(big, bx + (bw - bwd) / 2, y - 24, 16, bold, it.alert ? RED : BLACK);
       const sm = clean(it.small.toUpperCase()); const sw = regular.widthOfTextAtSize(sm, 6.5);
@@ -147,7 +158,7 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
       const lab = clean(raw.trim()); if (!lab) continue;
       const twd = regular.widthOfTextAtSize(lab, 9);
       if (cxx + twd + 14 > W - M) { cxx = M; y -= chh + 6; ensure(chh + 6); }
-      page.drawRectangle({ x: cxx, y: y - 4, width: twd + 14, height: chh, color: CREAM, borderColor: LINE, borderWidth: 0.5 });
+      roundedRect(page, cxx, y - 4, twd + 14, chh, chh / 2, CREAM, LINE, 0.5);
       text(lab, cxx + 7, y, 9, regular, INK);
       cxx += twd + 14 + 7;
     }
@@ -234,24 +245,30 @@ export async function renderFicha(input: FichaInput): Promise<Uint8Array> {
 
   if (input.companions?.length) {
     section(`Envolvidos juntos (${input.companions.length})`);
-    const cardGap = 9; const cw2 = (CW - cardGap) / 2; const pad = 10;
+    const cardGap = 9; const cw2 = (CW - cardGap) / 2; const pad = 10; const avD = 26; const txtX = pad + avD + 9;
     const nameOf = (c: { name: string; alias: string }) => `${c.name}${c.alias ? ` ("${c.alias}")` : ""}`;
+    const innerW = cw2 - txtX - pad;
     for (let i = 0; i < input.companions.length; i += 2) {
       const row = input.companions.slice(i, i + 2);
       const metrics = row.map((c) => {
-        const nameLines = wrap(nameOf(c), bold, 9.5, cw2 - pad * 2).slice(0, 2);
-        const redLines = wrap(`REDS: ${c.reds}`, regular, 8, cw2 - pad * 2).slice(0, 2);
+        const nameLines = wrap(nameOf(c), bold, 9.5, innerW).slice(0, 2);
+        const redLines = wrap(`REDS: ${c.reds}`, regular, 8, innerW).slice(0, 2);
         return { nameLines, redLines, h: 12 + nameLines.length * 11 + redLines.length * 9 + 6 };
       });
-      const hRow = Math.max(34, ...metrics.map((m) => m.h));
+      const hRow = Math.max(avD + 14, ...metrics.map((m) => m.h));
       ensure(hRow + cardGap);
-      row.forEach((_c, j) => {
+      row.forEach((c, j) => {
         const cx = M + j * (cw2 + cardGap);
-        page.drawRectangle({ x: cx, y: y - hRow, width: cw2, height: hRow, color: WHITE, borderColor: LINE, borderWidth: 0.6 });
+        roundedRect(page, cx, y - hRow, cw2, hRow, 7, WHITE, LINE, 0.6);
+        // Avatar com iniciais.
+        const acx = cx + pad + avD / 2; const acy = y - hRow / 2;
+        page.drawCircle({ x: acx, y: acy, size: avD / 2, color: SAND, borderColor: LINE, borderWidth: 0.6 });
+        const ini = initialsOf(c.name); const iw = bold.widthOfTextAtSize(ini, 9);
+        text(ini, acx - iw / 2, acy - 3, 9, bold, GOLD_DARK);
         let yy = y - 14;
-        metrics[j].nameLines.forEach((l, k) => text(l, cx + pad, yy - k * 11, 9.5, bold, BLACK));
+        metrics[j].nameLines.forEach((l, k) => text(l, cx + txtX, yy - k * 11, 9.5, bold, BLACK));
         yy -= metrics[j].nameLines.length * 11 + 2;
-        metrics[j].redLines.forEach((l, k) => text(l, cx + pad, yy - k * 9, 8, regular, MUTED));
+        metrics[j].redLines.forEach((l, k) => text(l, cx + txtX, yy - k * 9, 8, regular, MUTED));
       });
       y -= hRow + cardGap;
     }

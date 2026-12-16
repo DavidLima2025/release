@@ -120,8 +120,7 @@ export async function renderPptx(model: ReportModel): Promise<Uint8Array> {
     const n = tiles.length; const gap = 0.35; const tw = (11.4 - gap * (n - 1)) / n; const th = 2.3; const ty = 2.7; const x0 = 1.3;
     tiles.forEach((t, i) => {
       const tx = x0 + i * (tw + gap);
-      panorama.addShape(pptx.ShapeType.rect, { x: tx, y: ty, w: tw, h: th, fill: { color: CREAM }, line: { color: GOLD, width: 1 } });
-      panorama.addShape(pptx.ShapeType.rect, { x: tx, y: ty, w: tw, h: 0.09, fill: { color: GOLD }, line: { color: GOLD, width: 0 } });
+      panorama.addShape(pptx.ShapeType.roundRect, { x: tx, y: ty, w: tw, h: th, rectRadius: 0.12, fill: { color: CREAM }, line: { color: GOLD, width: 1 } });
       panorama.addText(t.big, { x: tx, y: ty + 0.45, w: tw, h: 1.1, align: "center", valign: "middle", fontFace: TITLE_FONT, fontSize: 40, color: BLACK, fit: "shrink", margin: 0 });
       panorama.addText(t.small.toUpperCase(), { x: tx, y: ty + 1.65, w: tw, h: 0.4, align: "center", fontFace: BODY_FONT, fontSize: 13, color: INK, charSpacing: 2, margin: 0 });
     });
