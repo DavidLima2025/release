@@ -7,7 +7,7 @@
 // A capa segue o modelo visual da PMMG (faixas preta e dourada com o brasão).
 
 import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
-import { layoutOrganogram, ROLE_COLOR } from "../investigation";
+import { layoutOrganogram, ROLE_COLOR, STAGES, stageIndex } from "../investigation";
 import type { Block, ReportModel, ReportPerson, Rich } from "./model";
 import { dateBr, linkedSources, sourceShortLabel } from "./model";
 
@@ -211,8 +211,8 @@ async function person(w: Writer, person: ReportPerson, label: string, images: Ma
   ];
   const filled = rows.filter(([, v]) => v);
   const img = images.get(person.authorId);
-  const photoW = 3 * CM;
-  const photoH = 4 * CM;
+  const photoW = 3.5 * CM;
+  const photoH = 4.6 * CM;
   const x = img ? M_LEFT + photoW + 0.4 * CM : M_LEFT;
   const width = img ? CONTENT_W - photoW - 0.4 * CM : CONTENT_W;
   const widths = [0.32 * width, 0.68 * width];
@@ -466,6 +466,54 @@ function cover(w: Writer, model: ReportModel, logo?: PDFImage) {
   center(model.year, PAGE_H - 2.5 * CM, 12, w.fonts.bold);
 }
 
+// Página de panorama: faixa de indicadores no padrão visual da ficha/dossiê.
+function panoramaPage(w: Writer, model: ReportModel, logo?: PDFImage) {
+  const page = w.addPage(false);
+  // Cabeçalho preto + filete dourado.
+  page.drawRectangle({ x: 0, y: PAGE_H - 92, width: PAGE_W, height: 92, color: BLACK });
+  page.drawRectangle({ x: 0, y: PAGE_H - 96, width: PAGE_W, height: 4, color: GOLD });
+  if (logo) { const h = 58; page.drawImage(logo, { x: M_LEFT, y: PAGE_H - 78, width: (logo.width / logo.height) * h, height: h }); }
+  const hx = M_LEFT + (logo ? 70 : 0);
+  page.drawText(clean("POLÍCIA MILITAR DE MINAS GERAIS · SEÇÃO DE INTELIGÊNCIA"), { x: hx, y: PAGE_H - 36, size: 9, font: w.fonts.bold, color: GOLD });
+  page.drawText(clean("PANORAMA DO LEVANTAMENTO DE INTELIGÊNCIA"), { x: hx, y: PAGE_H - 58, size: 16, font: w.fonts.bold, color: WHITE });
+  const codeLine = clean(`${model.code ? `${model.code} — ` : ""}${model.title}`);
+  page.drawText(codeLine.length > 70 ? `${codeLine.slice(0, 68)}…` : codeLine, { x: hx, y: PAGE_H - 76, size: 9, font: w.fonts.regular, color: WHITE });
+  if (model.classification) {
+    const t = clean(model.classification); const tw = w.fonts.bold.widthOfTextAtSize(t, 11);
+    page.drawRectangle({ x: PAGE_W - M_RIGHT - tw - 16, y: PAGE_H - 66, width: tw + 16, height: 22, color: RED });
+    page.drawText(t, { x: PAGE_W - M_RIGHT - tw - 8, y: PAGE_H - 59, size: 11, font: w.fonts.bold, color: WHITE });
+  }
+  // Blocos de indicadores.
+  const tiles: { big: string; small: string }[] = [
+    { big: String(model.people.length), small: "Alvos" },
+    { big: String(model.input.links.length), small: "Vínculos" },
+    { big: String(model.input.items.filter((i) => i.includeInReport).length), small: "Fontes" },
+    { big: STAGES[stageIndex(model.input.investigation.stage)].name, small: "Etapa" },
+  ];
+  const n = tiles.length; const gap = 10; const bw = (CONTENT_W - gap * (n - 1)) / n; const bh = 96;
+  const yTop = PAGE_H - 150;
+  tiles.forEach((t, i) => {
+    const x = M_LEFT + i * (bw + gap);
+    page.drawRectangle({ x, y: yTop - bh, width: bw, height: bh, color: CREAM, borderColor: GOLD, borderWidth: 1 });
+    page.drawRectangle({ x, y: yTop - 4, width: bw, height: 4, color: GOLD });
+    const big = clean(t.big); let bs = 30; while (w.fonts.bold.widthOfTextAtSize(big, bs) > bw - 12 && bs > 10) bs -= 1;
+    const bwd = w.fonts.bold.widthOfTextAtSize(big, bs);
+    page.drawText(big, { x: x + (bw - bwd) / 2, y: yTop - bh / 2 - bs * 0.2, size: bs, font: w.fonts.bold, color: BLACK });
+    const sm = clean(t.small.toUpperCase()); const sw = w.fonts.regular.widthOfTextAtSize(sm, 9);
+    page.drawText(sm, { x: x + (bw - sw) / 2, y: yTop - bh + 14, size: 9, font: w.fonts.regular, color: INK });
+  });
+  // Linha de contexto.
+  const info = clean([`Responsável: ${model.input.responsibleName || "—"}`, model.classification ? `Sigilo: ${model.classification}` : "", `Ano: ${model.year}`].filter(Boolean).join("          "));
+  page.drawText(info, { x: M_LEFT, y: yTop - bh - 26, size: 9, font: w.fonts.regular, color: INK });
+  const objective = (model.input as { objective?: string }).objective?.trim();
+  if (objective) {
+    page.drawText("OBJETIVO", { x: M_LEFT, y: yTop - bh - 56, size: 8, font: w.fonts.bold, color: GOLD });
+    layoutRich(w.fonts, [{ text: objective }], SMALL, CONTENT_W).slice(0, 6).forEach((l, i) => {
+      page.drawText(l.tokens.map((k) => k.text).join(""), { x: M_LEFT, y: yTop - bh - 72 - i * SMALL_LEAD, size: SMALL, font: w.fonts.regular, color: INK });
+    });
+  }
+}
+
 function titlePage(w: Writer, model: ReportModel) {
   w.addPage(false);
   const center = (text: string, top: number, font = w.fonts.regular, size = BODY) => {
@@ -547,6 +595,7 @@ export async function renderPdf(model: ReportModel): Promise<Uint8Array> {
 
   cover(w, model, logo);
   titlePage(w, model);
+  panoramaPage(w, model, logo);
 
   // Reserva as páginas do sumário (preenchidas depois de saber as páginas das seções).
   const entryCount = model.sections.length + (model.references.length ? 1 : 0);
