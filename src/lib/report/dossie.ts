@@ -1,8 +1,9 @@
 // Dossiê do levantamento de inteligência em PDF: organograma (com fotos), relação de alvos e vínculos,
 // e ao final a ficha de qualificação de cada alvo. Gerado no navegador com pdf-lib.
-import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb } from "pdf-lib";
 import { layoutOrganogram, ROLE_COLOR, type InvestigationLink, type InvestigationTarget } from "../investigation";
 import type { ReportImage } from "./model";
+import { embedReportFonts } from "./fonts";
 
 export type DossiePerson = {
   name: string; alias: string; role: string; status: string; document: string; parent: string; photo?: ReportImage; bos: number;
@@ -64,9 +65,7 @@ export async function renderDossie(input: DossieInput): Promise<Uint8Array> {
   doc.setTitle(clean(`Dossiê ${input.code} — ${input.title}`));
   doc.setSubject("RESERVADO");
   doc.setProducer("Seção de Inteligência");
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const italic = await doc.embedFont(StandardFonts.HelveticaOblique);
+  const { regular, bold, italic } = await embedReportFonts(doc);
   const embed = async (img?: ReportImage): Promise<PDFImage | undefined> => {
     if (!img) return undefined;
     try { return img.type === "png" ? await doc.embedPng(img.bytes) : await doc.embedJpg(img.bytes); } catch { return undefined; }
