@@ -112,6 +112,22 @@ function serverMessage(error: any, fallback: string) {
   return text && !/^(fetch|network)/i.test(text) ? text : fallback;
 }
 
+/**
+ * Distingue um erro real de configuração do banco (tabela/função/permissão
+ * ausente → sugerir o script) de uma falha de conexão passageira (a requisição
+ * nem chegou ao servidor). Evita assustar o usuário com "Rode o script" quando
+ * foi só um soluço de rede. Retorna também se o erro é transitório (vale retry).
+ */
+function classifyLoadError(error: any, what: string, script: string): { message: string; transient: boolean } {
+  const text = String(error?.message || "");
+  const code = String(error?.code || "");
+  const schemaIssue =
+    /does not exist|could not find|permission denied|schema cache|relation .* does not/i.test(text) ||
+    /^(42P01|42883|42501|PGRST\d+)$/.test(code);
+  if (schemaIssue) return { message: `Erro ao carregar ${what}. Rode o script ${script}.`, transient: false };
+  return { message: `Falha de conexão ao carregar ${what}. Tentando novamente…`, transient: true };
+}
+
 export type LoginResult = { message?: string; otp?: boolean };
 export type SessionInfo = { created_at: string; last_seen_at: string | null; user_agent: string | null; ip: string | null; current: boolean };
 
@@ -160,6 +176,7 @@ export function useAppData(notify: Notify) {
   const loadingRef = useRef(false);
   const pendingRef = useRef(false);
   const timerRef = useRef<number | null>(null);
+  const retryRef = useRef(0);
 
   // Os status por prazo são recalculados sempre que o dia muda.
   const tasks = useMemo(() => taskRows.map((row) => normalizeTask(row, today)), [taskRows, today]);
@@ -256,8 +273,23 @@ export function useAppData(notify: Notify) {
       if (!sessionRes.error && !sessionRes.data?.length) { endSession("Sua sessão foi encerrada. Entre novamente."); return; }
       if (sessionRes.data?.[0] && tokenRef.current === token) applyServerUser(sessionRes.data[0], token);
 
-      if (usersRes.error) notify("Erro ao carregar usuários. Rode o script supabase/00_autenticacao_admin.sql.", "error");
-      if (tasksRes.error) notify("Erro ao carregar demandas do Supabase.", "error");
+      // Separa erro real de config do banco (sugere o script) de soluço de rede (faz retry).
+      const SCRIPT = "supabase/00_autenticacao_admin.sql";
+      const loadErrors = [
+        usersRes.error ? classifyLoadError(usersRes.error, "usuários", SCRIPT) : null,
+        tasksRes.error ? classifyLoadError(tasksRes.error, "demandas", SCRIPT) : null,
+      ].filter(Boolean) as { message: string; transient: boolean }[];
+      loadErrors.filter((e) => !e.transient).forEach((e) => notify(e.message, "error"));
+      if (loadErrors.some((e) => e.transient) && retryRef.current < 3) {
+        if (retryRef.current === 0) notify("Falha de conexão ao carregar usuários/demandas. Tentando novamente…", "error");
+        retryRef.current += 1;
+        window.setTimeout(() => loadData(), 2500);
+      } else if (loadErrors.some((e) => e.transient)) {
+        notify("Ainda sem conexão com o servidor. Recarregue a página quando a internet voltar.", "error");
+        retryRef.current = 0;
+      } else {
+        retryRef.current = 0;
+      }
 
       if (usersRes.data) setUsers(usersRes.data.map(normalizeUser));
       if (workflowsRes.data) setWorkflows(workflowsRes.data.map(normalizeWorkflow).sort((a, b) => a.position - b.position));
