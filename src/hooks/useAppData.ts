@@ -358,12 +358,19 @@ export function useAppData(notify: Notify) {
   // ---------- Sessão ----------
   /** Retorna null em caso de sucesso, ou a mensagem de erro para a tela de login. */
   /** Login com limite por rede, desafio anti-robô e verificação em duas etapas (login_v2 no banco). */
-  async function login(loginName: string, password: string, otp?: string): Promise<LoginResult> {
+  async function login(loginName: string, password: string, otp?: string, trust?: boolean): Promise<LoginResult> {
+    // Dispositivo confiável: guarda um token por usuário neste navegador para pular o 2FA.
+    const deviceKey = `si_device:${loginName.trim().toUpperCase()}`;
+    let deviceToken: string | null = null;
+    try { deviceToken = localStorage.getItem(deviceKey); } catch { /* navegador sem storage */ }
     let challenge: string | null = null; let nonce: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { data, error } = await supabase.rpc("login_v2", {
-        p_login: loginName, p_password: password, p_user_agent: navigator.userAgent, p_otp: otp || null, p_challenge: challenge, p_nonce: nonce,
-      });
+      const baseArgs = { p_login: loginName, p_password: password, p_user_agent: navigator.userAgent, p_otp: otp || null, p_challenge: challenge, p_nonce: nonce };
+      let { data, error } = await supabase.rpc("login_v2", { ...baseArgs, p_device_token: deviceToken, p_trust_device: !!trust });
+      // Compatível com bancos que ainda não têm o suporte a dispositivo confiável: cai na assinatura antiga.
+      if (error && /PGRST202|could not find the function|function .* does not exist/i.test(`${error.message || ""} ${(error as any).code || ""}`)) {
+        ({ data, error } = await supabase.rpc("login_v2", baseArgs));
+      }
       if (error) return { message: serverMessage(error, "Não foi possível conectar ao servidor.") };
       const r = (data || {}) as any;
       if (r.status === "challenge") {
@@ -378,7 +385,9 @@ export function useAppData(notify: Notify) {
       if (r.status === "ok" && r.user?.token) {
         const next = applyServerUser(r.user, r.user.token);
         userRef.current = next.user; tokenRef.current = next.token; setSessionToken(next.token);
-        setSecurity({ mustSetup2fa: Boolean(r.must_setup_2fa), totpEnabled: Boolean(otp) });
+        setSecurity({ mustSetup2fa: Boolean(r.must_setup_2fa), totpEnabled: Boolean(r.totp_enabled) });
+        // Guarda (ou renova) o token do dispositivo confiável quando o servidor emite um.
+        try { if (r.device_token) localStorage.setItem(deviceKey, String(r.device_token)); } catch { /* navegador sem storage */ }
         lastActivity.current = Date.now();
         return {};
       }

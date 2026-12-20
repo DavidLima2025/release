@@ -8,11 +8,12 @@ import { PasswordInput } from "../components/PasswordForm";
 
 type LoginResult = { message?: string; otp?: boolean };
 
-export function LoginView({ onLogin }: { onLogin: (login: string, password: string, otp?: string) => Promise<LoginResult> }) {
+export function LoginView({ onLogin }: { onLogin: (login: string, password: string, otp?: string, trust?: boolean) => Promise<LoginResult> }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [askOtp, setAskOtp] = useState(false);
+  const [trust, setTrust] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +23,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
     if (askOtp && otp.replace(/\D/g, "").length !== 6) return setError("Digite os 6 números do aplicativo autenticador.");
     setBusy(true);
     setError("");
-    const r = await onLogin(login.trim(), password, askOtp ? otp.replace(/\D/g, "") : undefined);
+    const r = await onLogin(login.trim(), password, askOtp ? otp.replace(/\D/g, "") : undefined, askOtp ? trust : undefined);
     setBusy(false);
     if (r.otp) { setAskOtp(true); setOtp(""); if (r.message) setError(r.message); return; }
     if (r.message) { setError(r.message); setPassword(""); setOtp(""); setAskOtp(false); }
@@ -60,6 +61,12 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
               <Field label="Código de verificação" hint="Abra o aplicativo autenticador no celular e digite os 6 números que aparecem para o SI.">
                 <Input name="one-time-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus className="h-12 text-center text-2xl font-black tracking-[0.4em]" />
               </Field>
+            )}
+            {askOtp && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-pm-ink">
+                <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="h-4 w-4 accent-pm-gold" />
+                Confiar neste computador <span className="text-pm-muted">(não pedir o código por 30 dias)</span>
+              </label>
             )}
             {error && <p className="rounded-sm border-l-4 border-status-late bg-red-50 px-3 py-2 text-sm font-semibold text-status-late">{error}</p>}
             <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : askOtp ? <ShieldCheck /> : <Lock />}{askOtp ? "Confirmar código" : "Entrar"}</Button>
