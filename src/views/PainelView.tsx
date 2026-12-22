@@ -20,18 +20,18 @@ const STAT_META: Record<Status, { label: string; icon: any }> = {
 export function StatCards({ tasks, onOpen }: { tasks: Task[]; onOpen: (status: Status) => void }) {
   const counts = countByStatus(tasks);
   return (
-    <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
-      {STATUSES.map((status) => {
+    <section className="grid grid-cols-6 gap-2 md:grid-cols-5 md:gap-3">
+      {STATUSES.map((status, i) => {
         const { label, icon: Icon } = STAT_META[status];
         return (
           <button key={status} type="button" onClick={() => onOpen(status)}
-            className="group relative overflow-hidden rounded-sm border border-pm-line bg-white p-4 text-left shadow-panel transition hover:-translate-y-0.5 hover:border-pm-gold">
+            className={`group relative overflow-hidden rounded-sm border border-pm-line bg-white p-3 text-left ${i < 3 ? "col-span-2" : "col-span-3"} md:col-span-1 md:p-4 shadow-panel transition hover:-translate-y-0.5 hover:border-pm-gold`}>
             <span className="absolute inset-x-0 top-0 h-1" style={{ background: STATUS_COLOR[status] }} />
             <div className="flex items-start justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-pm-muted">{label}</p>
-              <Icon className="h-4 w-4" style={{ color: STATUS_COLOR[status] }} />
+              <p className="text-[11px] font-bold uppercase tracking-wide text-pm-muted md:tracking-[0.1em]">{label}</p>
+              <Icon className="h-4 w-4 shrink-0 max-md:hidden" style={{ color: STATUS_COLOR[status] }} />
             </div>
-            <p className="mt-2 font-display text-4xl font-black leading-none text-pm-black">{counts[status] || 0}</p>
+            <p className="mt-1.5 font-display text-3xl md:mt-2 md:text-4xl font-black leading-none text-pm-black">{counts[status] || 0}</p>
           </button>
         );
       })}
@@ -116,7 +116,7 @@ export function PainelView({ data, selectedDate, setSelectedDate, monthDate, set
             </div>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-semibold text-pm-muted">
               {STATUSES.map((status) => <span key={status} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: STATUS_COLOR[status] }} />{status}</span>)}
-              <span className="ml-auto hidden md:inline">Clique duplo no dia para criar demanda</span>
+              <span className="pm-mouse-only ml-auto hidden md:inline">Clique duplo no dia para criar demanda</span>
             </div>
           </CardContent>
         </Card>

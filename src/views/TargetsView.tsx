@@ -174,7 +174,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
           <span className="min-w-0 flex-1 truncate">{label}</span>
           <span className={`shrink-0 rounded-sm px-1.5 text-[11px] font-bold ${active ? "bg-pm-gold-light text-pm-gold-dark" : "bg-pm-sand text-pm-muted"}`}>{total}</span>
         </button>
-        {folder && <button type="button" aria-label={`Opções da pasta ${label}`} onClick={(e) => openFolderMenu(e, folder)} className="mr-1 grid h-7 w-6 shrink-0 place-items-center rounded-sm text-pm-muted opacity-0 hover:bg-pm-sand group-hover:opacity-100 focus:opacity-100"><MoreVertical className="h-4 w-4" /></button>}
+        {folder && <button type="button" aria-label={`Opções da pasta ${label}`} onClick={(e) => openFolderMenu(e, folder)} className="mr-1 grid h-7 w-6 shrink-0 place-items-center rounded-sm pm-touch-show text-pm-muted opacity-0 hover:bg-pm-sand group-hover:opacity-100 focus:opacity-100"><MoreVertical className="h-4 w-4" /></button>}
       </div>
     );
   };
@@ -225,7 +225,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
             </>} />
 
           {sel.size > 0 && (
-            <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-sm bg-pm-black px-3 py-2 text-sm text-white shadow-lg">
+            <div className="sticky top-16 z-20 lg:top-2 mb-3 flex flex-wrap items-center gap-2 rounded-sm bg-pm-black px-3 py-2 text-sm text-white shadow-lg">
               <CheckSquare className="h-4 w-4 text-pm-gold-light" /><b>{sel.size} selecionado(s)</b>
               <Button size="sm" variant="gold" onClick={() => setMoving([...sel])}><FolderInput />Mover para…</Button>
               {sel.size >= 2 && <Button size="sm" variant="light" onClick={() => setMerging(authors.filter((a) => sel.has(a.id)))}><Combine />Unir selecionados</Button>}
@@ -254,7 +254,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
                   <div className="relative aspect-[4/5] overflow-hidden bg-pm-sand">
                     {cover ? <img src={data.getIntelFileUrl(cover.filePath)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
                     <button type="button" aria-label={checked ? "Desmarcar" : "Selecionar"} onClick={(e) => { e.stopPropagation(); toggleSel(author.id); }}
-                      className={`absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 transition ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white/80 bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
+                      className={`${sel.size ? "" : "pm-mouse-only"} absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 transition ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white/80 bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
                       <Check className="h-3.5 w-3.5" />
                     </button>
                     {bos > 0 && <span className="absolute right-1.5 top-1.5 rounded-sm bg-pm-black/85 px-1.5 py-0.5 text-[10px] font-bold text-pm-gold-light">{bos} BO{bos > 1 ? "s" : ""}</span>}

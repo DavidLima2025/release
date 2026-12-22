@@ -433,8 +433,11 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
     return { byWeek, byBand, byHour, byCrime, area: polygonArea(hull), nn: meanNearestNeighbor(pts), median, top: top && top.value ? top.center : null, perAuthor, hot: hotspots(events, 300).slice(0, 5) };
   }, [events, crimes, authorGroups]);
 
+  // Com o mapa acima dos filtros, "Marcar" leva a tela até ele.
+  useEffect(() => { if (placing && window.innerWidth < 1280) mapEl.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [placing]);
+
   const toggle = <T,>(set: Set<T>, value: T, setter: (s: Set<T>) => void) => { const n = new Set(set); n.has(value) ? n.delete(value) : n.add(value); setter(n); };
-  const chip = (active: boolean) => `rounded-sm border px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink hover:border-pm-gold"}`;
+  const chip = (active: boolean) => `pm-tap rounded-sm border px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink hover:border-pm-gold"}`;
   const filtersOn = fCrimes.size + fAuthors.size + fInv.size + fWeek.size + fBand.size + (from ? 1 : 0) + (to ? 1 : 0);
   const homesMissing = authorGroups.filter((g) => g.author!.homeLat == null);
 
@@ -442,7 +445,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
     <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Painel lateral */}
-        <aside className="space-y-3">
+        <aside className="space-y-3 max-xl:order-2">
           <div className="grid grid-cols-3 gap-1 rounded-sm border border-pm-line bg-white p-1">
             {([["filtros", "Filtros", Filter], ["camadas", "Análises", Layers], ["localizar", `Localizar${missing.length ? ` (${missing.length})` : ""}`, MapPin]] as const).map(([k, label, Icon]) => (
               <button key={k} type="button" onClick={() => setPanel(k)} className={`flex items-center justify-center gap-1 rounded-sm px-2 py-2 text-[11px] font-black uppercase ${panel === k ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-cream"}`}><Icon className="h-3.5 w-3.5" />{label}</button>
@@ -574,8 +577,8 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
           )}
         </aside>
 
-        {/* Mapa */}
-        <div className="space-y-2">
+        {/* Mapa (no celular e no tablet vem antes dos filtros) */}
+        <div className="space-y-2 max-xl:order-1">
           <div className="flex flex-wrap items-center gap-2">
             {placing && (
               <span className="inline-flex items-center gap-2 rounded-sm bg-pm-gold px-3 py-1.5 text-sm font-bold text-pm-black">
@@ -591,7 +594,7 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
               <Button size="sm" onClick={exportCsv} disabled={!events.length}><Download />CSV</Button>
             </div>
           </div>
-          <div className="relative overflow-hidden rounded-sm border border-pm-line bg-pm-sand" style={{ height }}>
+          <div className="relative overflow-hidden rounded-sm border border-pm-line bg-pm-sand max-md:!h-[56vh]" style={{ height }}>
             <div ref={mapEl} className="h-full w-full" />
             {!allEvents.length && !placing && (
               <div className="pointer-events-none absolute inset-x-0 top-4 z-[500] mx-auto w-fit max-w-[90%] rounded-sm bg-pm-black/85 px-4 py-2 text-center text-sm text-white">

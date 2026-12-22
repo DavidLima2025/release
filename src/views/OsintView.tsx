@@ -135,7 +135,7 @@ export function OsintView() {
             <div className="flex flex-wrap gap-1.5">
               {f.k.slice(0, 8).map((l, i) => (
                 <a key={i} href={l.u} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer"
-                  className="inline-flex max-w-full items-center gap-1 rounded-sm border border-pm-line bg-white px-2 py-1 text-[11px] font-semibold hover:border-pm-gold-dark">
+                  className="pm-tap inline-flex max-w-full items-center gap-1 rounded-sm border border-pm-line bg-white px-2 py-1 text-[11px] font-semibold hover:border-pm-gold-dark">
                   <ExternalLink className="h-3 w-3 shrink-0" /><span className="truncate">{l.uf ? `${l.uf} · ` : ""}{l.l || host(l.u)}</span>
                 </a>
               ))}
@@ -154,5 +154,5 @@ export function OsintView() {
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onClick} className={`rounded-sm border px-2 py-1 text-xs font-bold ${on ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{children}</button>;
+  return <button type="button" onClick={onClick} className={`pm-tap rounded-sm border px-2 py-1 text-xs font-bold ${on ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{children}</button>;
 }

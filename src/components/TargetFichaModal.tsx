@@ -123,7 +123,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
     <Modal open={Boolean(author)} onClose={onClose} size="xl" eyebrow={`Ficha do alvo · ${folder}`} title={a.name}>
       <div className="space-y-5">
         <div className="grid gap-5 md:grid-cols-[200px_1fr]">
-          <div className="aspect-[3/4] overflow-hidden rounded-sm bg-pm-black">
+          <div className="aspect-[3/4] overflow-hidden rounded-sm bg-pm-black max-md:mx-auto max-md:w-44">
             {photos[0] ? <img src={data.getIntelFileUrl(photos[0].filePath)} alt={a.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center"><UserRound className="h-16 w-16 text-white/30" /></div>}
           </div>
           <div className="space-y-3">

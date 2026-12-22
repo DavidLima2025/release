@@ -2,9 +2,10 @@ import type * as React from "react";
 import { useState } from "react";
 import {
   Activity, CalendarDays, Map as MapIcon, Network, ChevronsLeft, ChevronsRight, FolderLock, FolderOpen, GitBranch, KeyRound, ShieldCheck, LayoutDashboard, ListChecks,
-  LogOut, Globe2, Menu, MonitorPlay, ScanFace, ScanText, Users, X,
+  LogOut, Globe2, MoreHorizontal, MonitorPlay, ScanFace, ScanText, Users, X,
 } from "lucide-react";
 import { Brand, PmFooterRule, PmmgShield } from "../components/Brand";
+import { InstallApp } from "../components/InstallApp";
 import type { AppData } from "../hooks/useAppData";
 
 export type View = "painel" | "tarefas" | "workflow" | "investigacoes" | "mapa" | "rede" | "faces" | "osint" | "dashboard" | "alvos" | "usuarios" | "auditoria";
@@ -24,6 +25,9 @@ type Props = {
   actions?: React.ReactNode;
   children: React.ReactNode;
 };
+
+/** Barra do rodapé (celular e tablet): as telas mais usadas primeiro; o resto fica em "Mais". */
+const TAB_ORDER: [View, string][] = [["painel", "Painel"], ["tarefas", "Demandas"], ["alvos", "Alvos"], ["faces", "Faces"], ["investigacoes", "Levantam."], ["mapa", "Mapa"], ["osint", "Osint"], ["rede", "Rede"], ["workflow", "Workflow"], ["dashboard", "Dashboard"]];
 
 const COLLAPSE_KEY = "si6_menu_recolhido";
 
@@ -88,8 +92,12 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
           <MonitorPlay className="h-4 w-4 shrink-0" />{!mini && "Tela TV"}
         </button>
       )}
+      {!mini && <InstallApp className="flex items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm font-bold uppercase tracking-wide text-white/75 hover:bg-white/5 hover:text-white" />}
     </nav>
   );
+
+  const tabs = TAB_ORDER.map(([id, short]) => ({ short, item: items.find((i) => i.id === id)! })).filter((t) => t.item.show).slice(0, 6);
+  const tabCls = (active: boolean) => `relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-bold ${active ? "text-pm-gold-light" : "text-white/65"}`;
 
   const initials = (currentUser?.warName || "U").slice(0, 2).toUpperCase();
   const iconBtn = "grid h-9 w-9 place-items-center rounded-sm text-white/70 hover:bg-white/10 hover:text-white";
@@ -132,14 +140,28 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
         {userBox(collapsed)}
       </aside>
 
-      <div className="pm-stripe sticky top-0 z-40 flex items-center justify-between bg-pm-black px-4 py-3 lg:hidden">
+      <div className="pm-stripe sticky top-0 z-40 flex items-center justify-between bg-pm-black px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
         <Brand compact />
-        <button type="button" onClick={() => setMenuOpen(true)} className="grid h-10 w-10 place-items-center rounded-sm text-white hover:bg-white/10" aria-label="Abrir menu"><Menu className="h-5 w-5" /></button>
       </div>
+      <nav data-nav aria-label="Navegação principal" className="pm-tabbar fixed inset-x-0 bottom-0 z-40 border-t-2 border-pm-gold bg-pm-black pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <div className="mx-auto flex h-16 max-w-2xl px-1">
+          {tabs.map(({ short, item }, i) => {
+            const active = view === item.id;
+            return (
+              <button key={item.id} type="button" onClick={() => go(item.id)} aria-label={item.label} aria-current={active ? "page" : undefined} className={`${tabCls(active)} ${i >= 4 ? "max-md:hidden" : ""}`}>
+                {active && <span className="absolute inset-x-3 top-0 h-[3px] bg-pm-gold-light" />}
+                <item.icon className="h-5 w-5" /><span className="max-w-full truncate">{short}</span>
+                {item.id === "tarefas" && lateCount > 0 && <span className="absolute left-1/2 top-1.5 ml-2 rounded-sm bg-status-late px-1 text-[10px] leading-4 text-white">{lateCount}</span>}
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => setMenuOpen(true)} aria-label="Abrir menu" className={tabCls(!tabs.some((t) => t.item.id === view))}><MoreHorizontal className="h-5 w-5" /><span>Mais</span></button>
+        </div>
+      </nav>
       {menuOpen && (
         <div className="fixed inset-0 z-[70] lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
-          <div className="pm-stripe absolute inset-y-0 left-0 flex w-72 flex-col overflow-y-auto bg-pm-black px-4 py-5">
+          <div className="pm-stripe absolute inset-y-0 right-0 flex w-80 max-w-[88vw] flex-col overflow-y-auto overscroll-contain bg-pm-black px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]">
             <div className="mb-6 flex items-center justify-between"><Brand compact /><button type="button" onClick={() => setMenuOpen(false)} className="text-white/80" aria-label="Fechar menu"><X className="h-5 w-5" /></button></div>
             {nav(false)}
             {userBox(false)}
@@ -147,13 +169,13 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
         </div>
       )}
 
-      <main className="mx-auto max-w-[1500px] px-4 pb-10 pt-6 md:px-8 md:pt-8">
-        <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <main className="mx-auto max-w-[1500px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pt-8 lg:pb-10">
+        <header className="mb-5 flex flex-col gap-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="pm-title">{title}</h1>
             <p className="pm-subtitle">{subtitle}</p>
           </div>
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1">{actions}</div>}
         </header>
         <div key={view} className="anim-fade">{children}</div>
         <PmFooterRule />

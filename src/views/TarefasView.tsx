@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ListChecks, Search, X } from "lucide-react";
+import { ListChecks, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, EmptyState } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
@@ -28,6 +28,9 @@ export function TarefasView({ data, statusFilter, setStatusFilter, onEdit, onPos
   const [date, setDate] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
   const [sort, setSort] = useState<"prazo" | "dia" | "prioridade">("prazo");
+
+  const [showFilters, setShowFilters] = useState(false); // só no celular: os filtros ficam recolhidos
+  const activeFilters = [responsible, type, priority, date, onlyMine].filter(Boolean).length;
 
   const searching = Boolean(query.trim() || date);
   const reference = parseISODate(data.today);
@@ -58,13 +61,13 @@ export function TarefasView({ data, statusFilter, setStatusFilter, onEdit, onPos
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
         {["Todas", ...STATUSES].map((status) => {
           const active = statusFilter === status;
           const total = status === "Todas" ? base.length : counts[status as keyof typeof counts] || 0;
           return (
             <button key={status} type="button" onClick={() => setStatusFilter(status)}
-              className={`inline-flex items-center gap-2 rounded-sm border px-3 py-2 text-xs font-bold uppercase tracking-wide transition ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>
+              className={`pm-tap inline-flex shrink-0 items-center gap-2 rounded-sm border px-3 py-2 text-xs font-bold uppercase tracking-wide transition ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>
               {status !== "Todas" && <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: STATUS_COLOR[status] }} />}
               {status}<span className={active ? "text-pm-gold-light" : "text-pm-muted"}>{total}</span>
             </button>
@@ -74,11 +77,15 @@ export function TarefasView({ data, statusFilter, setStatusFilter, onEdit, onPos
 
       <Card>
         <CardContent className="!p-4">
-          <div className="grid gap-2 md:grid-cols-[minmax(220px,2fr)_repeat(4,minmax(0,1fr))_auto]">
-            <div className="relative">
+          <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-[minmax(220px,2fr)_repeat(4,minmax(0,1fr))_auto]">
+            <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" />
               <Input className="pl-9" placeholder="Pesquisar em todas as demandas (inclui histórico)" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
+            <Button className="!px-3 md:hidden" variant={activeFilters ? "gold" : "outline"} aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}><SlidersHorizontal />Filtros{activeFilters ? ` (${activeFilters})` : ""}</Button>
+            </div>
+            <div className={`${showFilters ? "grid" : "hidden"} gap-2 md:contents`}>
             <Select value={responsible} onChange={(e) => setResponsible(e.target.value)}>
               <option value="">Todos os responsáveis</option>
               {data.users.map((u) => <option key={u.id} value={u.id}>{u.warName || u.name}</option>)}
@@ -97,6 +104,7 @@ export function TarefasView({ data, statusFilter, setStatusFilter, onEdit, onPos
               <option value="dia">Ordenar: dia</option>
               <option value="prioridade">Ordenar: prioridade</option>
             </Select>
+            </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-pm-muted">
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-pm-ink">

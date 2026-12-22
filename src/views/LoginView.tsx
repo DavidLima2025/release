@@ -4,6 +4,7 @@ import { Loader2, Lock, ShieldCheck } from "lucide-react";
 import { PmmgShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/input";
+import { InstallApp } from "../components/InstallApp";
 import { PasswordInput } from "../components/PasswordForm";
 
 type LoginResult = { message?: string; otp?: boolean };
@@ -43,7 +44,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
         </div>
       </section>
 
-      <section className="pm-stripe flex items-center justify-center bg-pm-cream p-6 lg:shadow-none">
+      <section className="pm-stripe flex items-center justify-center bg-pm-cream p-6 max-lg:items-start lg:shadow-none">
         <div className="anim-stagger w-full max-w-sm">
           <div className="mb-8 -mx-6 -mt-6 flex flex-col items-center border-b-4 border-pm-gold bg-pm-black px-6 pb-6 pt-9 text-center lg:hidden">
             <PmmgShield className="h-24 w-auto" />
@@ -65,12 +66,13 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
             {askOtp && (
               <label className="flex cursor-pointer items-center gap-2 text-sm text-pm-ink">
                 <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="h-4 w-4 accent-pm-gold" />
-                Confiar neste computador <span className="text-pm-muted">(não pedir o código por 30 dias)</span>
+                Confiar neste aparelho <span className="text-pm-muted">(não pedir o código por 30 dias)</span>
               </label>
             )}
             {error && <p className="rounded-sm border-l-4 border-status-late bg-red-50 px-3 py-2 text-sm font-semibold text-status-late">{error}</p>}
             <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : askOtp ? <ShieldCheck /> : <Lock />}{askOtp ? "Confirmar código" : "Entrar"}</Button>
           </form>
+          <InstallApp className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-sm border border-pm-line bg-white text-sm font-bold text-pm-ink" />
           <div className="mt-10 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]"><span className="shrink-0 whitespace-nowrap">PMMG</span><div className="pm-rule" /></div>
         </div>
       </section>
