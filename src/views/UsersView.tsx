@@ -6,7 +6,7 @@ import { Field, Input, Select } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { Modal } from "../components/ui/modal";
 import { generateTempPassword, passwordProblems } from "../components/PasswordForm";
-import { AppUser, MAIN_ADMIN_LOGIN, USER_ROLES, matchesText } from "../lib/domain";
+import { AppUser, MAIN_ADMIN_LOGIN, USER_ROLES, getPermissions, matchesText, restrictableTabs } from "../lib/domain";
 import { formatDateTimeBR } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
 
@@ -31,7 +31,12 @@ export function UsersView({ data }: { data: AppData }) {
   const [resetting, setResetting] = useState<AppUser | null>(null);
   const [tempPassword, setTempPassword] = useState("");
   const [created, setCreated] = useState<{ login: string; password: string } | null>(null);
+  const [tabsSel, setTabsSel] = useState<string[]>([]);
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Abas que o papel atual permite restringir (recalcula se o perfil mudar).
+  const allowedTabs = restrictableTabs(getPermissions({ role: form.role, login: editing?.login || "" } as AppUser));
+  const toggleTab = (id: string) => setTabsSel((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
 
   const list = data.users
     .filter((u) => !statusFilter || u.status === statusFilter)
@@ -40,13 +45,23 @@ export function UsersView({ data }: { data: AppData }) {
   const isMain = (u: AppUser) => u.login.toUpperCase() === MAIN_ADMIN_LOGIN;
   const isSelf = (u: AppUser) => u.id === data.currentUser?.id;
 
-  const startEdit = (user: AppUser) => { setEditing(user); setForm({ ...EMPTY, ...user, password: "" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const reset = () => { setEditing(null); setForm(EMPTY); };
+  const startEdit = (user: AppUser) => {
+    setEditing(user);
+    setForm({ ...EMPTY, ...user, password: "" });
+    const allowed = restrictableTabs(getPermissions({ role: user.role, login: user.login } as AppUser)).map((t) => t.id);
+    setTabsSel(user.tabs ? allowed.filter((id) => user.tabs!.includes(id)) : allowed);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const reset = () => { setEditing(null); setForm(EMPTY); setTabsSel([]); };
 
   const save = async () => {
     if (!form.name.trim()) { window.alert("Informe o nome completo."); return; }
     if (editing) {
-      if (await data.updateUser(editing.id, form)) reset();
+      if (!(await data.updateUser(editing.id, form))) return;
+      const full = allowedTabs.map((t) => t.id);
+      const finalTabs = full.every((id) => tabsSel.includes(id)) ? null : full.filter((id) => tabsSel.includes(id));
+      await data.setUserTabs(editing.id, finalTabs);
+      reset();
       return;
     }
     if (!form.login.trim()) { window.alert("Informe o login."); return; }
@@ -88,12 +103,26 @@ export function UsersView({ data }: { data: AppData }) {
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Unidade"><Input value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
                 <Field label="Perfil">
-                  <Select value={form.role} onChange={(e) => set("role", e.target.value)} disabled={Boolean(editing && (isMain(editing) || isSelf(editing)))}>
+                  <Select value={form.role} onChange={(e) => { const role = e.target.value; set("role", role); if (editing) setTabsSel(restrictableTabs(getPermissions({ role, login: editing.login } as AppUser)).map((t) => t.id)); }} disabled={Boolean(editing && (isMain(editing) || isSelf(editing)))}>
                     {USER_ROLES.map((r) => <option key={r}>{r}</option>)}
                   </Select>
                 </Field>
               </div>
               <p className="-mt-1 text-xs text-pm-muted">{ROLE_INFO[form.role]}</p>
+              {editing && allowedTabs.length > 0 && (
+                <div className="rounded-sm border border-pm-line bg-pm-cream/40 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-pm-gold-dark">Abas que este usuário acessa</p>
+                  <p className="mb-2 text-xs text-pm-muted">Desmarque para esconder do usuário. Painel e Usuários seguem o perfil. Só dá para liberar o que o perfil ({form.role}) já permite.</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {allowedTabs.map((t) => (
+                      <label key={t.id} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" className="h-4 w-4 accent-pm-gold" checked={tabsSel.includes(t.id)} onChange={() => toggleTab(t.id)} />
+                        {t.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></Field>
                 <Field label="Telefone"><Input value={form.phone} onChange={(e) => set("phone", e.target.value)} /></Field>

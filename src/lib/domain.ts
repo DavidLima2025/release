@@ -33,10 +33,52 @@ export function getPermissions(user?: AppUser | null): Permissions {
   return PERMISSIONS[user?.role || ""] || PERMISSIONS.Colaborador;
 }
 
+/** Abas do menu e a permissão de papel que libera cada uma (flag null = sempre). */
+export const TAB_META: { id: string; label: string; flag: keyof Permissions | null }[] = [
+  { id: "painel", label: "Painel", flag: null },
+  { id: "tarefas", label: "Demandas", flag: null },
+  { id: "workflow", label: "Workflow", flag: null },
+  { id: "investigacoes", label: "Levantamentos de inteligência", flag: "investigations" },
+  { id: "mapa", label: "Mapa criminal", flag: "investigations" },
+  { id: "alvos", label: "Banco de alvos", flag: "targets" },
+  { id: "faces", label: "Comparar faces", flag: "targets" },
+  { id: "rede", label: "Rede de vínculos", flag: "targets" },
+  { id: "osint", label: "Osint", flag: "targets" },
+  { id: "dashboard", label: "Dashboard", flag: "dashboard" },
+  { id: "usuarios", label: "Usuários", flag: "users" },
+  { id: "auditoria", label: "Auditoria", flag: "audit" },
+];
+
+/** O papel libera esta aba? */
+export function roleAllowsTab(perm: Permissions, id: string): boolean {
+  const meta = TAB_META.find((t) => t.id === id);
+  if (!meta) return false;
+  return meta.flag ? perm[meta.flag] : true;
+}
+
+/**
+ * O usuário pode ver esta aba? Combina o papel com a seleção por usuário (tabs).
+ * A seleção só RESTRINGE dentro do que o papel permite (nunca escala privilégio).
+ * "painel" e "usuarios" nunca são escondidos pela seleção (home e para não travar o admin).
+ */
+export function canSeeTab(perm: Permissions, tabs: string[] | null | undefined, id: string): boolean {
+  if (!roleAllowsTab(perm, id)) return false;
+  if (id === "painel" || id === "usuarios") return true;
+  if (!tabs) return true;
+  return tabs.includes(id);
+}
+
+/** Abas que o administrador pode marcar/desmarcar para um papel (exclui painel e usuários). */
+export function restrictableTabs(perm: Permissions): { id: string; label: string }[] {
+  return TAB_META.filter((t) => t.id !== "painel" && t.id !== "usuarios" && roleAllowsTab(perm, t.id)).map(({ id, label }) => ({ id, label }));
+}
+
 export type AppUser = {
   id: string; name: string; warName: string; register: string; unit: string; role: string;
   email: string; phone: string; login: string; status: string;
   mustChangePassword: boolean; lastLoginAt: string;
+  /** Abas liberadas para este usuário (null = todas as do papel). */
+  tabs?: string[] | null;
 };
 
 export type Workflow = { id: string; name: string; position: number };
@@ -133,6 +175,7 @@ export function normalizeUser(row: any): AppUser {
     status: row?.status || "Ativo",
     mustChangePassword: Boolean(row?.must_change_password),
     lastLoginAt: row?.last_login_at || "",
+    tabs: Array.isArray(row?.permissions?.tabs) ? (row.permissions.tabs as string[]) : null,
   };
 }
 
