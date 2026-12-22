@@ -190,6 +190,11 @@ export function useAppData(notify: Notify) {
   const canView = useCallback((view: string) => accessReady && canSeeTab(permissions, myTabs, view), [accessReady, permissions, myTabs]);
   // Ativa o bloqueio de escrita no cliente Supabase quando o perfil é somente leitura.
   useEffect(() => { setReadOnly(myReadOnly); }, [myReadOnly]);
+  useEffect(() => {
+    const warn = () => notify("Seu acesso é somente leitura: nada foi alterado.", "error");
+    window.addEventListener("si-somente-leitura", warn);
+    return () => window.removeEventListener("si-somente-leitura", warn);
+  }, [notify]);
 
   const endSession = useCallback((message?: string) => {
     saveSession(null);

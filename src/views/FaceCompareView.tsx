@@ -272,6 +272,7 @@ function FaceSlot({ side, label, data, busy, onFile, onAuthor, onPick, onClear, 
 }) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const withPhoto = new Set(data.authorPhotos.map((p) => p.authorId));
   const found = q.trim() ? data.authors.filter((a) => withPhoto.has(a.id) && matchesText([a.name, a.alias, a.document], q)).slice(0, 8) : [];
   const W = side.img?.naturalWidth || 1; const H = side.img?.naturalHeight || 1;
@@ -290,9 +291,11 @@ function FaceSlot({ side, label, data, busy, onFile, onAuthor, onPick, onClear, 
           <div className="space-y-3" onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) onFile(f); }} tabIndex={0}>
             <button type="button" onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}
               className="grid h-44 w-full place-items-center rounded-sm border-2 border-dashed border-pm-line bg-pm-cream/50 text-sm text-pm-muted hover:border-pm-gold">
-              <span className="grid place-items-center gap-1"><Upload className="h-6 w-6" /><b>Escolher foto</b><span className="text-xs">ou arraste aqui / cole (Ctrl+V)</span></span>
+              <span className="grid place-items-center gap-1"><Upload className="h-6 w-6" /><b>Escolher foto</b><span className="pm-mouse-only text-xs">ou arraste aqui / cole (Ctrl+V)</span></span>
             </button>
             <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+            <Button variant="primary" size="lg" className="pm-touch-only w-full" onClick={() => camera.current?.click()}><Camera />Tirar foto agora</Button>
+            <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
             <div>
               <p className="pm-label mb-1">ou foto de um alvo do banco</p>
               <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Nome, vulgo, RG…" value={q} onChange={(e) => setQ(e.target.value)} /></div>

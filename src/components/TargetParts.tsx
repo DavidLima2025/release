@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
+import { createPortal } from "react-dom";
 import { FolderInput, FolderOpen, Loader2 } from "lucide-react";
 import { Modal } from "./ui/modal";
 import { Button } from "./ui/button";
@@ -36,9 +37,13 @@ export function ContextMenu({ at, title, items, onClose }: { at: { x: number; y:
   }, [at, onClose]);
 
   if (!at) return null;
-  return (
-    <div ref={ref} role="menu" className="fixed z-[90] min-w-56 overflow-hidden rounded-sm border border-pm-line bg-white py-1 shadow-2xl"
-      style={{ left: pos?.left ?? at.x, top: pos?.top ?? at.y, visibility: pos ? "visible" : "hidden" }}>
+  // No celular o menu sobe do rodapé, com linhas mais altas; no computador abre no ponto do clique.
+  const sheet = window.innerWidth < 640;
+  return createPortal(
+    <>
+    {sheet && <div className="anim-fade fixed inset-0 z-[89] bg-pm-black/50" />}
+    <div ref={ref} role="menu" className={sheet ? "anim-pop fixed inset-x-0 bottom-0 z-[90] overflow-hidden rounded-t-md bg-white pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl [&_button]:py-3" : "fixed z-[90] w-max min-w-56 max-w-[calc(100vw-16px)] overflow-hidden rounded-sm border border-pm-line bg-white py-1 shadow-2xl"}
+      style={sheet ? undefined : { left: pos?.left ?? at.x, top: pos?.top ?? at.y, visibility: pos ? "visible" : "hidden" }}>
       {title && <p className="truncate border-b border-pm-line px-3 pb-1.5 pt-1 text-[11px] font-black uppercase tracking-wider text-pm-muted">{title}</p>}
       {items.map((item, i) => item === "sep"
         ? <div key={i} className="my-1 border-t border-pm-line" />
@@ -49,6 +54,8 @@ export function ContextMenu({ at, title, items, onClose }: { at: { x: number; y:
           </button>
         ))}
     </div>
+    </>,
+    document.body,
   );
 }
 

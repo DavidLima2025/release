@@ -16,7 +16,7 @@ export function useToasts() {
 
 export function ToastStack({ toasts }: { toasts: Toast[] }) {
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[120] flex w-[min(92vw,380px)] flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 lg:bottom-4 z-[120] flex w-[min(92vw,380px)] flex-col gap-2" aria-live="polite">
       {toasts.map((toast) => {
         const Icon = toast.tone === "error" ? AlertTriangle : toast.tone === "info" ? Info : CheckCircle2;
         return (

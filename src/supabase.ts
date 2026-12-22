@@ -14,7 +14,9 @@ export function setSessionToken(token: string) {
 }
 export const getSessionToken = () => sessionToken;
 
-// Perfil "somente leitura": bloqueia escrita em tabelas (o Compara Faces, que só lê, continua).
+// Perfil "somente leitura": bloqueia escrita em tabelas. Exceções: o registro de auditoria (toda consulta
+// tem de ficar registrada) e o índice de rostos, que o Comparar faces grava ao ler fotos novas da base.
+const READONLY_ALLOWED = /\/rest\/v1\/(audit_logs|face_index)(\?|$)/;
 let readOnly = false;
 export function setReadOnly(value: boolean) { readOnly = Boolean(value); }
 export const isReadOnly = () => readOnly;
@@ -29,7 +31,8 @@ const fetchWithSession: typeof fetch = (input, init = {}) => {
   if (readOnly) {
     const method = (init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const isRest = target.includes("/rest/v1/") && !target.includes("/rest/v1/rpc/");
-    if (isRest && (method === "PATCH" || method === "DELETE" || method === "POST")) {
+    if (isRest && !(method === "POST" && READONLY_ALLOWED.test(target)) && (method === "PATCH" || method === "DELETE" || method === "POST")) {
+      window.dispatchEvent(new Event("si-somente-leitura"));
       return Promise.resolve(new Response(JSON.stringify({ message: "Seu acesso é somente leitura.", code: "READONLY" }), { status: 403, headers: { "Content-Type": "application/json" } }));
     }
   }

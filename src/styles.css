@@ -88,7 +88,25 @@
   }
 }
 
+/* Toque (celular e tablet): alvos maiores e campos com 16px, para o iPhone não dar zoom ao digitar. */
+.pm-touch-only { display: none !important; }
+@media (pointer: coarse) {
+  .pm-tap { min-height: 40px; }
+  .pm-touch-only { display: inline-flex !important; }
+  .pm-mouse-only { display: none !important; }
+  .pm-touch-show { opacity: 1 !important; }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  .pm-field { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { min-width: 20px; min-height: 20px; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* Barra do rodapé sai enquanto o teclado está aberto. */
+@media (max-width: 1023px) {
+  body:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea):focus) .pm-tabbar { display: none; }
+}
+
 @media print {
-  aside, header, .no-print { display: none !important; }
+  aside, header, .pm-tabbar, .no-print { display: none !important; }
   body { background: white; }
 }

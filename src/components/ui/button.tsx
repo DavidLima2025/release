@@ -25,7 +25,7 @@ export function Button({ className = "", variant = "outline", size = "md", type 
   return (
     <button
       type={type}
-      className={`inline-flex shrink-0 items-center justify-center rounded-sm font-bold tracking-normal transition duration-150 active:scale-[.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-pm-gold focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 [&_svg]:h-4 [&_svg]:w-4 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`pm-tap inline-flex shrink-0 items-center justify-center rounded-sm font-bold tracking-normal transition duration-150 active:scale-[.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-pm-gold focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 [&_svg]:h-4 [&_svg]:w-4 ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
     />
   );

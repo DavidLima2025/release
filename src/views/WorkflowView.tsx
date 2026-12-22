@@ -103,7 +103,7 @@ export function WorkflowView({ data, onEdit }: { data: AppData; onEdit: (task: T
         onDragOver={(e) => { if (droppable && dragTask) { e.preventDefault(); setDropCol(id); } }}
         onDragLeave={() => setDropCol((c) => (c === id ? "" : c))}
         onDrop={(e) => { if (droppable) { e.preventDefault(); dropOnStage(id); } }}
-        className={`flex w-72 shrink-0 flex-col rounded-sm border bg-pm-cream/70 transition ${dropCol === id && droppable ? "border-pm-gold ring-2 ring-pm-gold" : "border-pm-line"}`}>
+        className={`flex w-[82vw] max-w-[288px] shrink-0 snap-start flex-col rounded-sm border bg-pm-cream/70 transition ${dropCol === id && droppable ? "border-pm-gold ring-2 ring-pm-gold" : "border-pm-line"}`}>
         <div className="flex items-center gap-2 border-b border-pm-line bg-pm-black px-3 py-2 text-white">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-pm-gold text-xs font-bold text-pm-black">{stepNumber}</span>
           <span className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wide">{title}</span>
@@ -129,7 +129,7 @@ export function WorkflowView({ data, onEdit }: { data: AppData; onEdit: (task: T
 
       <Card>
         <CardContent className="!p-3">
-          <div className="grid gap-2 md:grid-cols-[minmax(200px,2fr)_repeat(2,minmax(0,1fr))_auto]">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[minmax(200px,2fr)_repeat(2,minmax(0,1fr))_auto]">
             <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" placeholder="Pesquisar demanda…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
             <Select value={responsible} onChange={(e) => setResponsible(e.target.value)}><option value="">Todos os responsáveis</option>{data.users.map((u) => <option key={u.id} value={u.id}>{u.warName || u.name}</option>)}</Select>
             <Select value={priority} onChange={(e) => setPriority(e.target.value)}><option value="">Todas as prioridades</option>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</Select>
@@ -144,7 +144,7 @@ export function WorkflowView({ data, onEdit }: { data: AppData; onEdit: (task: T
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 className="pm-heading flex items-center gap-2 text-lg"><GitBranch className="h-5 w-5 text-pm-gold-dark" />Quadro do processo</h2>
-              <p className="mt-1 text-sm text-pm-muted">Arraste a demanda entre as etapas (ou use as setas). Ao chegar na última etapa, ela é concluída automaticamente.</p>
+              <p className="mt-1 text-sm text-pm-muted">Use as setas para mover a demanda de etapa (no computador, também dá para arrastar). Ao chegar na última etapa, ela é concluída automaticamente.</p>
             </div>
           </div>
           {workflows.length === 0 ? (
@@ -152,7 +152,7 @@ export function WorkflowView({ data, onEdit }: { data: AppData; onEdit: (task: T
           ) : filtered.length === 0 ? (
             <EmptyState icon={ListChecks} title="Nenhuma demanda em aberto">{hasFilters ? "Nenhuma demanda bate com os filtros." : "Quando houver demandas em aberto, elas aparecem aqui por etapa."}</EmptyState>
           ) : (
-            <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+            <div className="-mx-1 flex snap-x snap-proximity gap-3 overflow-x-auto px-1 pb-2">
               {unassigned.length > 0 && column("", "Sem etapa", "–", unassigned, false)}
               {workflows.map((w, i) => column(w.id, w.name, i + 1, filtered.filter((t) => t.workflowId === w.id), true))}
             </div>
