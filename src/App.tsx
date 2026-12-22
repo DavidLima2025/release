@@ -105,8 +105,8 @@ function AuthenticatedApp() {
 
   // Garante que um perfil sem permissão não fique numa tela restrita.
   const allowed: Record<View, boolean> = {
-    painel: true, tarefas: true, workflow: true, investigacoes: data.permissions.investigations, mapa: data.permissions.investigations, rede: data.permissions.targets, faces: data.permissions.targets, osint: data.permissions.targets, dashboard: data.permissions.dashboard, alvos: data.permissions.targets,
-    usuarios: data.permissions.users, auditoria: data.permissions.audit,
+    painel: true, tarefas: data.canView("tarefas"), workflow: data.canView("workflow"), investigacoes: data.canView("investigacoes"), mapa: data.canView("mapa"), rede: data.canView("rede"), faces: data.canView("faces"), osint: data.canView("osint"), dashboard: data.canView("dashboard"), alvos: data.canView("alvos"),
+    usuarios: data.canView("usuarios"), auditoria: data.canView("auditoria"),
   };
   const current: View = allowed[view] ? view : "painel";
   const [title, subtitle] = TITLES[current];

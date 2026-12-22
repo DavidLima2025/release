@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEMAND_BUCKET, INTEL_BUCKET, setSessionToken, supabase } from "../supabase";
 import {
   AppUser, Attachment, AuditLog, Author, AuthorCategory, AuthorFile, DEFAULT_CHECKLIST, MAIN_ADMIN_LOGIN, Task, Workflow,
-  getPermissions, normalizeAttachment, normalizeAuthor, normalizeAuthorCategory, normalizeAuthorFile, normalizeTask,
+  canSeeTab, getPermissions, normalizeAttachment, normalizeAuthor, normalizeAuthorCategory, normalizeAuthorFile, normalizeTask,
   normalizeUser, normalizeWorkflow, safeFileName,
 } from "../lib/domain";
 import { Recurrence, addDays, buildRecurringDates, daysBetween, todayISO } from "../lib/dates";
@@ -181,6 +181,12 @@ export function useAppData(notify: Notify) {
   // Os status por prazo são recalculados sempre que o dia muda.
   const tasks = useMemo(() => taskRows.map((row) => normalizeTask(row, today)), [taskRows, today]);
   const permissions = getPermissions(currentUser);
+  // Abas liberadas para o usuário atual (vindas da lista de usuários já carregada).
+  const myTabs = useMemo(() => {
+    const me = users.find((u) => u.id === currentUser?.id);
+    return (me?.tabs ?? currentUser?.tabs) ?? null;
+  }, [users, currentUser]);
+  const canView = useCallback((view: string) => canSeeTab(permissions, myTabs, view), [permissions, myTabs]);
 
   const endSession = useCallback((message?: string) => {
     saveSession(null);
@@ -256,7 +262,7 @@ export function useAppData(notify: Notify) {
       const canAudit = getPermissions(userRef.current).audit;
       const [sessionRes, usersRes, workflowsRes, tasksRes, logsRes, attachmentsRes, categoriesRes, authorsRes, photosRes, reportsRes] = await Promise.all([
         supabase.rpc("validate_session", { p_token: token }),
-        supabase.from("app_users").select("id,name,war_name,register,unit,role,email,phone,login,status,last_login_at,must_change_password").order("created_at", { ascending: false }),
+        supabase.from("app_users").select("id,name,war_name,register,unit,role,email,phone,login,status,last_login_at,must_change_password,permissions").order("created_at", { ascending: false }),
         supabase.from("workflows").select("*").order("position", { ascending: true }),
         supabase.from("demands").select("*, responsible:app_users!demands_responsible_id_fkey(id,name,war_name), manager:app_users!demands_manager_id_fkey(id,name,war_name), workflow:workflows(id,name,position)").order("date", { ascending: true }),
         canAudit ? supabase.rpc("list_audit_logs", { p_token: token, p_limit: 1000 }) : Promise.resolve({ data: [], error: null }),
@@ -468,6 +474,14 @@ export function useAppData(notify: Notify) {
     });
     if (error) { notify(serverMessage(error, "Erro ao atualizar usuário."), "error"); return false; }
     notify("Usuário atualizado.");
+    reload();
+    return true;
+  }
+
+  async function setUserTabs(userId: string, tabs: string[] | null) {
+    const { error } = await supabase.rpc("admin_set_user_tabs", { p_token: tokenRef.current, p_user_id: userId, p_tabs: tabs });
+    if (error) { notify(serverMessage(error, "Erro ao salvar as abas do usuário."), "error"); return false; }
+    notify("Abas liberadas atualizadas.");
     reload();
     return true;
   }
@@ -948,12 +962,12 @@ export function useAppData(notify: Notify) {
 
   return {
     // estado
-    currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions,
+    currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions, canView,
     // sessão
     login, logout, reload, changeOwnPassword, fetchAuditLogs, addAudit,
     security, totpBegin, totpConfirm, mySessions, endOtherSessions, adminEndSessions, adminResetTotp,
     // usuários
-    addUser, updateUser, deleteUser, toggleUserStatus, resetUserPassword,
+    addUser, updateUser, deleteUser, toggleUserStatus, resetUserPassword, setUserTabs,
     // demandas
     createTasks, updateTask, setTaskStatus, deleteTask, toggleChecklistItem, postponeTask, duplicateTask, setTaskWorkflow,
     openAttachment, uploadDemandFile, deleteAttachment,
