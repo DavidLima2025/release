@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgeCheck, ExternalLink, Loader2, Search, ShieldAlert, ShieldCheck, Star, Globe, Network } from "lucide-react";
+import { BadgeCheck, ExternalLink, Loader2, Search, ShieldAlert, ShieldCheck, Star } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
-import { AnalysisPanel } from "./StructuredTools";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
@@ -21,7 +20,6 @@ const TEM: Record<string, string> = {
 };
 
 export function OsintView() {
-  const [mode, setMode] = useState<"fontes" | "ach">("fontes");
   const [dados, setDados] = useState<Dados | null>(null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -70,19 +68,11 @@ export function OsintView() {
     return next;
   });
 
-  if (mode === "ach") return (
-    <div className="space-y-4"><OsintTabs mode={mode} setMode={setMode} /><AnalysisPanel /></div>
-  );
-  if (!dados) return (
-    <div className="space-y-4"><OsintTabs mode={mode} setMode={setMode} />
-      <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando fontes…</div>
-    </div>
-  );
+  if (!dados) return <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando fontes…</div>;
   const outLabel = (o: string) => dados.meta.output[o] || o.replace(/_/g, " ");
 
   return (
     <div className="space-y-4">
-      <OsintTabs mode={mode} setMode={setMode} />
       <p className="text-sm text-pm-muted">{`${dados.meta.total} fontes públicas federais e de Minas Gerais, organizadas por tipo de consulta. Escolha o que você tem em mãos (CPF, placa, nome…) para ver onde pesquisar. As fontes `}<span className="inline-flex items-center gap-1 align-middle font-bold text-pm-ink"><BadgeCheck className="h-3.5 w-3.5 text-pm-gold-dark" />Oficiais</span>{` são portais de órgãos públicos, verificados pela SI.`}</p>
 
       <Card><CardContent className="flex items-start gap-2 p-3">
@@ -159,20 +149,6 @@ export function OsintView() {
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">
         Fontes <b>Oficiais</b> (com selo): portais de órgãos públicos federais e de Minas Gerais, curados e verificados pela Seção de Inteligência. As demais vêm do projeto <a className="underline" href="https://github.com/osintbrazuca/osint-brazuca" target="_blank" rel="noopener noreferrer">OSINT Brazuca</a> (licença MIT), versão {dados.meta.commit} de {dados.meta.data.split("-").reverse().join("/")}, mantidas apenas as federais e de Minas Gerais. Ficaram de fora ferramentas de força bruta para descobrir CPF/nome e buscas por bases vazadas.
       </p>
-    </div>
-  );
-}
-
-function OsintTabs({ mode, setMode }: { mode: "fontes" | "ach"; setMode: (m: "fontes" | "ach") => void }) {
-  const base = "inline-flex items-center gap-2 rounded-sm border px-3 py-2 text-sm font-bold";
-  return (
-    <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => setMode("fontes")} className={`${base} ${mode === "fontes" ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>
-        <Globe className="h-4 w-4" />Fontes abertas
-      </button>
-      <button type="button" onClick={() => setMode("ach")} className={`${base} ${mode === "ach" ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>
-        <Network className="h-4 w-4" />Análise estruturada
-      </button>
     </div>
   );
 }
