@@ -112,7 +112,7 @@ function AuthenticatedApp() {
   const [title, subtitle] = TITLES[current];
   const openInvestigation = current === "investigacoes" ? investigations.investigations.find((i) => i.id === openInvestigationId) : undefined;
 
-  const headerActions = (current === "painel" || current === "tarefas") ? (
+  const headerActions = !data.permissions.edit ? undefined : (current === "painel" || current === "tarefas") ? (
     <>
       <Button onClick={() => setImportOpen(true)}><ScanText />Importar BO</Button>
       <Button onClick={() => setAudienciaOpen(true)}><Gavel />Audiência</Button>
