@@ -209,7 +209,6 @@ export function IntakePublicView({ token }: { token: string }) {
 
   async function submit() {
     setError("");
-    if (!submitter.name.trim() || !submitter.unit?.trim()) return setError("Informe seu nome (posto/graduação) e sua unidade.");
     if (!form.name.trim()) return setError("Informe o nome do alvo.");
     if (!linkId) return;
     try { localStorage.setItem(SUBMITTER_KEY, JSON.stringify(submitter)); } catch { /* sem armazenamento */ }
@@ -228,7 +227,9 @@ export function IntakePublicView({ token }: { token: string }) {
     if (boUp) uploaded.push({ path: paths[paths.length - 1]!, name: boUp.file.name, size: boUp.file.size, type: "application/pdf", kind: "doc" });
     setSending("Gravando o cadastro…");
     const clean = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, String(v || "").trim()])) as IntakePayload;
-    const { error: err } = await supabase.rpc("intake_submit", { p_token: token, p_submitter: submitter, p_payload: { ...clean, name: clean.name.toUpperCase() }, p_files: uploaded });
+    // Identificação é opcional: sem nome, o envio fica marcado como "Não identificado" (o banco exige um nome).
+    const sender = { ...submitter, name: submitter.name.trim() || "Não identificado", unit: submitter.unit?.trim() || undefined };
+    const { error: err } = await supabase.rpc("intake_submit", { p_token: token, p_submitter: sender, p_payload: { ...clean, name: clean.name.toUpperCase() }, p_files: uploaded });
     setSending("");
     if (err) return setError(err.message || "Não foi possível gravar. Tente de novo.");
     photos.forEach((p) => URL.revokeObjectURL(p.preview));
@@ -304,7 +305,7 @@ export function IntakePublicView({ token }: { token: string }) {
 
         {info?.valid && !done && (
           <>
-            <p className="rounded-sm bg-pm-gold/15 px-3 py-2 text-xs text-pm-ink"><b>Uso restrito a policiais.</b> As informações vão para a base reservada da Seção de Inteligência e passam por conferência. Seu nome e unidade ficam registrados no envio.</p>
+            <p className="rounded-sm bg-pm-gold/15 px-3 py-2 text-xs text-pm-ink"><b>Uso restrito a policiais.</b> As informações vão para a base reservada da Seção de Inteligência e passam por conferência. Se você se identificar, seu nome e unidade ficam registrados no envio.</p>
 
             {restored && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border-l-4 border-pm-gold bg-white px-3 py-2 text-sm shadow-panel">
@@ -314,11 +315,11 @@ export function IntakePublicView({ token }: { token: string }) {
             )}
 
             <section className="rounded-sm border border-pm-line bg-white p-4 shadow-panel">
-              <p className="pm-eyebrow mb-3">Quem está enviando</p>
+              <p className="pm-eyebrow mb-3">Quem está enviando (opcional)</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Posto/graduação e nome *"><Input value={submitter.name} onChange={(e) => setS("name", e.target.value)} placeholder="Ex.: Sgt Fulano" autoComplete="name" /></Field>
+                <Field label="Posto/graduação e nome"><Input value={submitter.name} onChange={(e) => setS("name", e.target.value)} placeholder="Ex.: Sgt Fulano" autoComplete="name" /></Field>
                 <Field label="Nº PM"><Input value={submitter.register} onChange={(e) => setS("register", e.target.value)} inputMode="numeric" /></Field>
-                <Field label="Unidade *"><Input value={submitter.unit} onChange={(e) => setS("unit", e.target.value)} placeholder="Ex.: batalhão / companhia" /></Field>
+                <Field label="Unidade"><Input value={submitter.unit} onChange={(e) => setS("unit", e.target.value)} placeholder="Ex.: batalhão / companhia" /></Field>
                 <Field label="Telefone (WhatsApp)"><Input value={submitter.phone} onChange={(e) => setS("phone", e.target.value)} inputMode="tel" autoComplete="tel" /></Field>
               </div>
             </section>
