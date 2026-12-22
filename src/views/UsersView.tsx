@@ -121,7 +121,7 @@ export function UsersView({ data }: { data: AppData }) {
               {editing && allowedTabs.length > 0 && (
                 <div className="rounded-sm border border-pm-line bg-pm-cream/40 p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-pm-gold-dark">Abas que este usuário acessa</p>
-                  <p className="mb-2 text-xs text-pm-muted">Desmarque para esconder do usuário. Painel e Usuários seguem o perfil. Só dá para liberar o que o perfil ({form.role}) já permite.</p>
+                  <p className="mb-2 text-xs text-pm-muted">Desmarque para esconder do usuário. O Painel acompanha a aba Demandas: sem Demandas, o Painel, a Tela TV e o Importar BO também somem. Só dá para liberar o que o perfil ({form.role}) já permite.</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {allowedTabs.map((t) => (
                       <label key={t.id} className="flex items-center gap-2 text-sm">
