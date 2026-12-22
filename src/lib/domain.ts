@@ -67,13 +67,13 @@ export function roleAllowsTab(perm: Permissions, id: string): boolean {
 /**
  * O usuário pode ver esta aba? Combina o papel com a seleção por usuário (tabs).
  * A seleção só RESTRINGE dentro do que o papel permite (nunca escala privilégio).
- * "painel" e "usuarios" nunca são escondidos pela seleção (home e para não travar o admin).
+ * O "painel" é o calendário das demandas, então acompanha a aba Demandas.
+ * "usuarios" nunca é escondida pela seleção (para não travar o admin).
  */
 export function canSeeTab(perm: Permissions, tabs: string[] | null | undefined, id: string): boolean {
   if (!roleAllowsTab(perm, id)) return false;
-  if (id === "painel" || id === "usuarios") return true;
-  if (!tabs) return true;
-  return tabs.includes(id);
+  if (id === "usuarios" || !tabs) return true;
+  return tabs.includes(id === "painel" ? "tarefas" : id);
 }
 
 /** Abas que o administrador pode marcar/desmarcar para um papel (exclui painel e usuários). */

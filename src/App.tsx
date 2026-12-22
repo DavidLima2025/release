@@ -4,11 +4,12 @@ import { supabaseConfigured } from "./supabase";
 import { useAppData } from "./hooks/useAppData";
 import { useInvestigations } from "./hooks/useInvestigations";
 import { RolesProvider } from "./components/RoleTools";
-import { Status, Task } from "./lib/domain";
+import { Status, TAB_META, Task } from "./lib/domain";
 import { formatBR, parseISODate, todayISO } from "./lib/dates";
 import { ToastStack, useToasts } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Button } from "./components/ui/button";
+import { EmptyState } from "./components/ui/card";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { PostponeModal } from "./components/PostponeModal";
 import { BoImportModal } from "./components/BoImportModal";
@@ -105,14 +106,17 @@ function AuthenticatedApp() {
 
   // Garante que um perfil sem permissão não fique numa tela restrita.
   const allowed: Record<View, boolean> = {
-    painel: true, tarefas: data.canView("tarefas"), workflow: data.canView("workflow"), investigacoes: data.canView("investigacoes"), mapa: data.canView("mapa"), rede: data.canView("rede"), faces: data.canView("faces"), osint: data.canView("osint"), dashboard: data.canView("dashboard"), alvos: data.canView("alvos"),
+    painel: data.canView("painel"), tarefas: data.canView("tarefas"), workflow: data.canView("workflow"), investigacoes: data.canView("investigacoes"), mapa: data.canView("mapa"), rede: data.canView("rede"), faces: data.canView("faces"), osint: data.canView("osint"), dashboard: data.canView("dashboard"), alvos: data.canView("alvos"),
     usuarios: data.canView("usuarios"), auditoria: data.canView("auditoria"),
   };
-  const current: View = allowed[view] ? view : "painel";
-  const [title, subtitle] = TITLES[current];
+  // Sem acesso à tela pedida, abre a primeira aba liberada (na ordem do menu).
+  const firstAllowed = TAB_META.map((t) => t.id as View).find((id) => allowed[id]);
+  const current: View = allowed[view] ? view : firstAllowed || "painel";
+  const canDemands = data.canView("tarefas");
+  const [title, subtitle] = !data.accessReady ? ["Carregando…", ""] : firstAllowed ? TITLES[current] : ["Sem acesso", ""];
   const openInvestigation = current === "investigacoes" ? investigations.investigations.find((i) => i.id === openInvestigationId) : undefined;
 
-  const headerActions = !data.permissions.edit ? undefined : (current === "painel" || current === "tarefas") ? (
+  const headerActions = !data.permissions.edit ? undefined : canDemands && (current === "painel" || current === "tarefas") ? (
     <>
       <Button onClick={() => setImportOpen(true)}><ScanText />Importar BO</Button>
       <Button onClick={() => setAudienciaOpen(true)}><Gavel />Audiência</Button>
@@ -134,10 +138,12 @@ function AuthenticatedApp() {
   return (
     <RolesProvider api={investigations} enabled={data.permissions.investigations}>
       <Layout view={current} setView={(next) => { setView(next); setOpenInvestigationId(""); }} data={data} onOpenTv={() => setTvOpen(true)} onImportBo={() => setImportOpen(true)}
-        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions}>
-        {!data.loading && <AudienciaBanner tasks={data.tasks} today={data.today} onOpen={(date) => { selectDate(date); setView("painel"); setOpenInvestigationId(""); }} />}
-        {data.loading ? (
+        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" && subtitle ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions}>
+        {!data.loading && canDemands && <AudienciaBanner tasks={data.tasks} today={data.today} onOpen={(date) => { selectDate(date); setView("painel"); setOpenInvestigationId(""); }} />}
+        {data.loading || !data.accessReady ? (
           <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando dados…</div>
+        ) : !firstAllowed ? (
+          <EmptyState icon={FolderLock} title="Nenhuma aba liberada">Peça ao administrador para liberar o seu acesso.</EmptyState>
         ) : (
           <ErrorBoundary resetKey={`${current}-${openInvestigationId}`}>
             {current === "painel" && (
@@ -175,7 +181,7 @@ function AuthenticatedApp() {
       <AudienciaModal open={audienciaOpen} data={data} onClose={() => setAudienciaOpen(false)} onCreated={(date) => { notify("Audiência cadastrada. O lembrete aparece no topo nos dias anteriores."); selectDate(date); setView("painel"); }} />
       <ChangePasswordModal login={data.currentUser.login} open={passwordOpen} onClose={() => setPasswordOpen(false)} onSubmit={data.changeOwnPassword} />
       <SecurityModal open={securityOpen} onClose={() => setSecurityOpen(false)} security={data.security} mySessions={data.mySessions} endOtherSessions={data.endOtherSessions} begin={data.totpBegin} confirm={data.totpConfirm} />
-      {tvOpen && <TVPanel data={data} onClose={closeTv} />}
+      {tvOpen && canDemands && <TVPanel data={data} onClose={closeTv} />}
       <ToastStack toasts={toasts} />
     </RolesProvider>
   );

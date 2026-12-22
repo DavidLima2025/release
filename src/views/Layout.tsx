@@ -78,11 +78,11 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
         );
       })}
       <div className="my-3 h-px bg-white/10" />
-      <button type="button" title={mini ? "Importar BO (PDF)" : undefined} onClick={() => { onImportBo(); setMenuOpen(false); }}
+      {permissions.edit && data.canView("tarefas") && <button type="button" title={mini ? "Importar BO (PDF)" : undefined} onClick={() => { onImportBo(); setMenuOpen(false); }}
         className={`flex items-center gap-3 rounded-sm border border-pm-gold/50 py-2.5 text-left text-sm font-bold uppercase tracking-wide text-pm-gold-light hover:bg-pm-gold/10 ${mini ? "justify-center px-0" : "px-3"}`}>
         <ScanText className="h-4 w-4 shrink-0" />{!mini && "Importar BO (PDF)"}
-      </button>
-      {permissions.tv && (
+      </button>}
+      {permissions.tv && data.canView("tarefas") && (
         <button type="button" title={mini ? "Tela TV" : undefined} onClick={() => { onOpenTv(); setMenuOpen(false); }}
           className={`flex items-center gap-3 rounded-sm py-2.5 text-left text-sm font-bold uppercase tracking-wide text-white/75 hover:bg-white/5 hover:text-white ${mini ? "justify-center px-0" : "px-3"}`}>
           <MonitorPlay className="h-4 w-4 shrink-0" />{!mini && "Tela TV"}

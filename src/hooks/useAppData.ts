@@ -185,7 +185,9 @@ export function useAppData(notify: Notify) {
   const myReadOnly = Boolean(myRow?.readOnly ?? currentUser?.readOnly);
   const permissions = withReadOnly(getPermissions(currentUser), myReadOnly);
   const myTabs = (myRow?.tabs ?? currentUser?.tabs) ?? null;
-  const canView = useCallback((view: string) => canSeeTab(permissions, myTabs, view), [permissions, myTabs]);
+  // O login não traz as abas liberadas: até a lista de usuários chegar, nada é exibido (evita mostrar o que está bloqueado).
+  const accessReady = Boolean(myRow);
+  const canView = useCallback((view: string) => accessReady && canSeeTab(permissions, myTabs, view), [accessReady, permissions, myTabs]);
   // Ativa o bloqueio de escrita no cliente Supabase quando o perfil é somente leitura.
   useEffect(() => { setReadOnly(myReadOnly); }, [myReadOnly]);
 
@@ -970,7 +972,7 @@ export function useAppData(notify: Notify) {
 
   return {
     // estado
-    currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions, canView,
+    currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions, accessReady, canView,
     // sessão
     login, logout, reload, changeOwnPassword, fetchAuditLogs, addAudit,
     security, totpBegin, totpConfirm, mySessions, endOtherSessions, adminEndSessions, adminResetTotp,
