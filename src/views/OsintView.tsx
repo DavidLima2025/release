@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BadgeCheck, ExternalLink, Loader2, Search, ShieldAlert, ShieldCheck, Star, Globe, Network } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
-import { AchTool } from "./AchTool";
+import { AnalysisPanel } from "./StructuredTools";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
@@ -71,7 +71,7 @@ export function OsintView() {
   });
 
   if (mode === "ach") return (
-    <div className="space-y-4"><OsintTabs mode={mode} setMode={setMode} /><AchTool /></div>
+    <div className="space-y-4"><OsintTabs mode={mode} setMode={setMode} /><AnalysisPanel /></div>
   );
   if (!dados) return (
     <div className="space-y-4"><OsintTabs mode={mode} setMode={setMode} />
@@ -171,7 +171,7 @@ function OsintTabs({ mode, setMode }: { mode: "fontes" | "ach"; setMode: (m: "fo
         <Globe className="h-4 w-4" />Fontes abertas
       </button>
       <button type="button" onClick={() => setMode("ach")} className={`${base} ${mode === "ach" ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>
-        <Network className="h-4 w-4" />Análise (ACH)
+        <Network className="h-4 w-4" />Análise estruturada
       </button>
     </div>
   );
