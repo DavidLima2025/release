@@ -13,6 +13,11 @@ export function setSessionToken(token: string) {
   sessionToken = token || "";
 }
 export const getSessionToken = () => sessionToken;
+
+// Perfil "somente leitura": bloqueia escrita em tabelas (o Compara Faces, que só lê, continua).
+let readOnly = false;
+export function setReadOnly(value: boolean) { readOnly = Boolean(value); }
+export const isReadOnly = () => readOnly;
 export const SUPABASE_URL = url;
 export const SUPABASE_ANON_KEY = anonKey;
 
@@ -20,6 +25,14 @@ const fetchWithSession: typeof fetch = (input, init = {}) => {
   if (!sessionToken) return fetch(input, init);
   // O Storage não usa a sessão (as regras dele não leem esse cabeçalho); mandar só no banco evita bloqueio de CORS no envio de arquivos.
   const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  // Somente leitura: barra escrita em tabela (POST/PATCH/DELETE no REST; não bloqueia leitura nem RPC).
+  if (readOnly) {
+    const method = (init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const isRest = target.includes("/rest/v1/") && !target.includes("/rest/v1/rpc/");
+    if (isRest && (method === "PATCH" || method === "DELETE" || method === "POST")) {
+      return Promise.resolve(new Response(JSON.stringify({ message: "Seu acesso é somente leitura.", code: "READONLY" }), { status: 403, headers: { "Content-Type": "application/json" } }));
+    }
+  }
   if (target.includes("/storage/v1/")) return fetch(input, init);
   const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
   headers.set("x-session-token", sessionToken);

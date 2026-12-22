@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEMAND_BUCKET, INTEL_BUCKET, setSessionToken, supabase } from "../supabase";
+import { DEMAND_BUCKET, INTEL_BUCKET, setReadOnly, setSessionToken, supabase } from "../supabase";
 import {
   AppUser, Attachment, AuditLog, Author, AuthorCategory, AuthorFile, DEFAULT_CHECKLIST, MAIN_ADMIN_LOGIN, Task, Workflow,
   canSeeTab, getPermissions, normalizeAttachment, normalizeAuthor, normalizeAuthorCategory, normalizeAuthorFile, normalizeTask,
-  normalizeUser, normalizeWorkflow, safeFileName,
+  normalizeUser, normalizeWorkflow, safeFileName, withReadOnly,
 } from "../lib/domain";
 import { Recurrence, addDays, buildRecurringDates, daysBetween, todayISO } from "../lib/dates";
 import { isImageAttachment, parseTrelloAuthor, trelloAttachmentUrl } from "../lib/trello";
@@ -180,13 +180,14 @@ export function useAppData(notify: Notify) {
 
   // Os status por prazo são recalculados sempre que o dia muda.
   const tasks = useMemo(() => taskRows.map((row) => normalizeTask(row, today)), [taskRows, today]);
-  const permissions = getPermissions(currentUser);
-  // Abas liberadas para o usuário atual (vindas da lista de usuários já carregada).
-  const myTabs = useMemo(() => {
-    const me = users.find((u) => u.id === currentUser?.id);
-    return (me?.tabs ?? currentUser?.tabs) ?? null;
-  }, [users, currentUser]);
+  // Dados do usuário atual vindos da lista já carregada (traz abas e somente-leitura).
+  const myRow = useMemo(() => users.find((u) => u.id === currentUser?.id), [users, currentUser]);
+  const myReadOnly = Boolean(myRow?.readOnly ?? currentUser?.readOnly);
+  const permissions = withReadOnly(getPermissions(currentUser), myReadOnly);
+  const myTabs = (myRow?.tabs ?? currentUser?.tabs) ?? null;
   const canView = useCallback((view: string) => canSeeTab(permissions, myTabs, view), [permissions, myTabs]);
+  // Ativa o bloqueio de escrita no cliente Supabase quando o perfil é somente leitura.
+  useEffect(() => { setReadOnly(myReadOnly); }, [myReadOnly]);
 
   const endSession = useCallback((message?: string) => {
     saveSession(null);
@@ -482,6 +483,13 @@ export function useAppData(notify: Notify) {
     const { error } = await supabase.rpc("admin_set_user_tabs", { p_token: tokenRef.current, p_user_id: userId, p_tabs: tabs });
     if (error) { notify(serverMessage(error, "Erro ao salvar as abas do usuário."), "error"); return false; }
     notify("Abas liberadas atualizadas.");
+    reload();
+    return true;
+  }
+
+  async function setUserReadOnly(userId: string, readOnlyValue: boolean) {
+    const { error } = await supabase.rpc("admin_set_user_readonly", { p_token: tokenRef.current, p_user_id: userId, p_read_only: readOnlyValue });
+    if (error) { notify(serverMessage(error, "Erro ao alterar o acesso do usuário."), "error"); return false; }
     reload();
     return true;
   }
@@ -967,7 +975,7 @@ export function useAppData(notify: Notify) {
     login, logout, reload, changeOwnPassword, fetchAuditLogs, addAudit,
     security, totpBegin, totpConfirm, mySessions, endOtherSessions, adminEndSessions, adminResetTotp,
     // usuários
-    addUser, updateUser, deleteUser, toggleUserStatus, resetUserPassword, setUserTabs,
+    addUser, updateUser, deleteUser, toggleUserStatus, resetUserPassword, setUserTabs, setUserReadOnly,
     // demandas
     createTasks, updateTask, setTaskStatus, deleteTask, toggleChecklistItem, postponeTask, duplicateTask, setTaskWorkflow,
     openAttachment, uploadDemandFile, deleteAttachment,

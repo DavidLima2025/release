@@ -19,18 +19,26 @@ export const MAIN_ADMIN_LOGIN = "ADM6CIA";
 export type Permissions = {
   users: boolean; audit: boolean; deleteDemand: boolean; deleteWorkflow: boolean;
   manageWorkflow: boolean; dashboard: boolean; tv: boolean; targets: boolean; investigations: boolean;
+  /** Pode alterar dados (criar/editar/excluir). false = perfil somente leitura. */
+  edit: boolean;
 };
 
 const PERMISSIONS: Record<string, Permissions> = {
-  Administrador: { users: true, audit: true, deleteDemand: true, deleteWorkflow: true, manageWorkflow: true, dashboard: true, tv: true, targets: true, investigations: true },
-  Gestor: { users: false, audit: true, deleteDemand: true, deleteWorkflow: false, manageWorkflow: true, dashboard: true, tv: true, targets: true, investigations: true },
-  Analista: { users: false, audit: false, deleteDemand: false, deleteWorkflow: false, manageWorkflow: false, dashboard: true, tv: true, targets: true, investigations: true },
-  Colaborador: { users: false, audit: false, deleteDemand: false, deleteWorkflow: false, manageWorkflow: false, dashboard: false, tv: false, targets: true, investigations: false },
+  Administrador: { users: true, audit: true, deleteDemand: true, deleteWorkflow: true, manageWorkflow: true, dashboard: true, tv: true, targets: true, investigations: true, edit: true },
+  Gestor: { users: false, audit: true, deleteDemand: true, deleteWorkflow: false, manageWorkflow: true, dashboard: true, tv: true, targets: true, investigations: true, edit: true },
+  Analista: { users: false, audit: false, deleteDemand: false, deleteWorkflow: false, manageWorkflow: false, dashboard: true, tv: true, targets: true, investigations: true, edit: true },
+  Colaborador: { users: false, audit: false, deleteDemand: false, deleteWorkflow: false, manageWorkflow: false, dashboard: false, tv: false, targets: true, investigations: false, edit: true },
 };
 
 export function getPermissions(user?: AppUser | null): Permissions {
   if ((user?.login || "").toUpperCase() === MAIN_ADMIN_LOGIN) return PERMISSIONS.Administrador;
   return PERMISSIONS[user?.role || ""] || PERMISSIONS.Colaborador;
+}
+
+/** Aplica o modo somente leitura: tira todas as capacidades de escrita, mantendo o que é de consulta. */
+export function withReadOnly(perm: Permissions, readOnly: boolean): Permissions {
+  if (!readOnly) return perm;
+  return { ...perm, edit: false, deleteDemand: false, deleteWorkflow: false, manageWorkflow: false };
 }
 
 /** Abas do menu e a permissão de papel que libera cada uma (flag null = sempre). */
@@ -79,6 +87,8 @@ export type AppUser = {
   mustChangePassword: boolean; lastLoginAt: string;
   /** Abas liberadas para este usuário (null = todas as do papel). */
   tabs?: string[] | null;
+  /** Perfil somente leitura: consulta e usa o Compara Faces, mas não edita dados. */
+  readOnly?: boolean;
 };
 
 export type Workflow = { id: string; name: string; position: number };
@@ -176,6 +186,7 @@ export function normalizeUser(row: any): AppUser {
     mustChangePassword: Boolean(row?.must_change_password),
     lastLoginAt: row?.last_login_at || "",
     tabs: Array.isArray(row?.permissions?.tabs) ? (row.permissions.tabs as string[]) : null,
+    readOnly: Boolean(row?.permissions?.readOnly),
   };
 }
 

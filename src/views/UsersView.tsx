@@ -32,6 +32,7 @@ export function UsersView({ data }: { data: AppData }) {
   const [tempPassword, setTempPassword] = useState("");
   const [created, setCreated] = useState<{ login: string; password: string } | null>(null);
   const [tabsSel, setTabsSel] = useState<string[]>([]);
+  const [readOnlySel, setReadOnlySel] = useState(false);
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
   // Abas que o papel atual permite restringir (recalcula se o perfil mudar).
@@ -50,9 +51,10 @@ export function UsersView({ data }: { data: AppData }) {
     setForm({ ...EMPTY, ...user, password: "" });
     const allowed = restrictableTabs(getPermissions({ role: user.role, login: user.login } as AppUser)).map((t) => t.id);
     setTabsSel(user.tabs ? allowed.filter((id) => user.tabs!.includes(id)) : allowed);
+    setReadOnlySel(Boolean(user.readOnly));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const reset = () => { setEditing(null); setForm(EMPTY); setTabsSel([]); };
+  const reset = () => { setEditing(null); setForm(EMPTY); setTabsSel([]); setReadOnlySel(false); };
 
   const save = async () => {
     if (!form.name.trim()) { window.alert("Informe o nome completo."); return; }
@@ -61,6 +63,7 @@ export function UsersView({ data }: { data: AppData }) {
       const full = allowedTabs.map((t) => t.id);
       const finalTabs = full.every((id) => tabsSel.includes(id)) ? null : full.filter((id) => tabsSel.includes(id));
       await data.setUserTabs(editing.id, finalTabs);
+      if (Boolean(editing.readOnly) !== readOnlySel) await data.setUserReadOnly(editing.id, readOnlySel);
       reset();
       return;
     }
@@ -109,6 +112,12 @@ export function UsersView({ data }: { data: AppData }) {
                 </Field>
               </div>
               <p className="-mt-1 text-xs text-pm-muted">{ROLE_INFO[form.role]}</p>
+              {editing && (
+                <label className="flex items-start gap-2 rounded-sm border border-pm-line bg-white p-3 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-pm-gold" checked={readOnlySel} onChange={(e) => setReadOnlySel(e.target.checked)} />
+                  <span>Somente leitura <span className="text-pm-muted">— consulta o que as abas dele mostram e usa o Compara Faces, mas não cria, edita nem exclui dados.</span></span>
+                </label>
+              )}
               {editing && allowedTabs.length > 0 && (
                 <div className="rounded-sm border border-pm-line bg-pm-cream/40 p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-pm-gold-dark">Abas que este usuário acessa</p>
