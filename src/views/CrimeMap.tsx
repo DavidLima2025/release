@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Crosshair, Download, Filter, Home, Layers, Loader2, LocateFixed, MapPin, Move, ScanText, Search, Trash2, X } from "lucide-react";
+import { Crosshair, Download, Filter, Home, Layers, Loader2, LocateFixed, MapPin, Maximize2, Minimize2, Move, PanelLeft, ScanText, Search, Trash2, X } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input, Select } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -81,6 +81,9 @@ type Props = {
 
 export default function CrimeMap({ data, api, items, investigations, height = "70vh", nucleos }: Props) {
   const mapEl = useRef<HTMLDivElement>(null);
+  const rootEl = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [sideOpen, setSideOpen] = useState(true); // painel lateral na tela cheia
   const mapRef = useRef<L.Map | null>(null);
   const baseRef = useRef<L.Layer[]>([]);
   const overlayRef = useRef<L.LayerGroup | null>(null);
@@ -433,8 +436,30 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
     return { byWeek, byBand, byHour, byCrime, area: polygonArea(hull), nn: meanNearestNeighbor(pts), median, top: top && top.value ? top.center : null, perAuthor, hot: hotspots(events, 300).slice(0, 5) };
   }, [events, crimes, authorGroups]);
 
+  // Tela cheia: usa a do navegador; onde ela não existe (iPhone), o mapa ocupa a janela por CSS.
+  const enterFull = () => {
+    setSideOpen(window.innerWidth >= 768);
+    setFull(true);
+    rootEl.current?.requestFullscreen?.().catch(() => { /* segue só com o CSS */ });
+  };
+  const exitFull = () => {
+    setFull(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* já saiu */ });
+  };
+  useEffect(() => {
+    if (!full) return undefined;
+    document.body.classList.add("mapa-cheio");
+    const onChange = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) { e.stopPropagation(); setFull(false); } };
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKey, true);
+    return () => { document.body.classList.remove("mapa-cheio"); document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey, true); };
+  }, [full]);
+  // No celular em tela cheia, o painel cobre o mapa: sai da frente na hora de marcar o ponto.
+  useEffect(() => { if (placing && full && window.innerWidth < 768) setSideOpen(false); }, [placing, full]);
+
   // Com o mapa acima dos filtros, "Marcar" leva a tela até ele.
-  useEffect(() => { if (placing && window.innerWidth < 1280) mapEl.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [placing]);
+  useEffect(() => { if (placing && !document.fullscreenElement && window.innerWidth < 1280) mapEl.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [placing]);
 
   const toggle = <T,>(set: Set<T>, value: T, setter: (s: Set<T>) => void) => { const n = new Set(set); n.has(value) ? n.delete(value) : n.add(value); setter(n); };
   const chip = (active: boolean) => `pm-tap rounded-sm border px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${active ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink hover:border-pm-gold"}`;
@@ -442,10 +467,10 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
   const homesMissing = authorGroups.filter((g) => g.author!.homeLat == null);
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+    <div ref={rootEl} className={full ? "fixed inset-0 z-[70] h-[100dvh] bg-pm-cream p-2" : "space-y-4"}>
+      <div className={full ? `relative grid h-full grid-rows-[minmax(0,1fr)] gap-2 ${sideOpen ? "md:grid-cols-[320px_minmax(0,1fr)]" : ""}` : "grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]"}>
         {/* Painel lateral */}
-        <aside className="space-y-3 max-xl:order-2">
+        <aside className={full ? `${sideOpen ? "" : "hidden"} space-y-3 overflow-y-auto overscroll-contain max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-[1100] max-md:w-80 max-md:max-w-[88vw] max-md:bg-pm-cream max-md:p-2 max-md:pt-14 max-md:shadow-2xl` : "space-y-3 max-xl:order-2"}>
           <div className="grid grid-cols-3 gap-1 rounded-sm border border-pm-line bg-white p-1">
             {([["filtros", "Filtros", Filter], ["camadas", "Análises", Layers], ["localizar", `Localizar${missing.length ? ` (${missing.length})` : ""}`, MapPin]] as const).map(([k, label, Icon]) => (
               <button key={k} type="button" onClick={() => setPanel(k)} className={`flex items-center justify-center gap-1 rounded-sm px-2 py-2 text-[11px] font-black uppercase ${panel === k ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-cream"}`}><Icon className="h-3.5 w-3.5" />{label}</button>
@@ -578,8 +603,10 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
         </aside>
 
         {/* Mapa (no celular e no tablet vem antes dos filtros) */}
-        <div className="space-y-2 max-xl:order-1">
+        <div className={full ? "flex min-h-0 min-w-0 flex-col gap-2" : "space-y-2 max-xl:order-1"}>
           <div className="flex flex-wrap items-center gap-2">
+            {full && <Button size="sm" className="relative z-[1200]" variant={sideOpen ? "primary" : "outline"} onClick={() => setSideOpen((v) => !v)}><PanelLeft />{sideOpen ? "Fechar painel" : "Filtros"}</Button>}
+            {full && <span className="text-sm font-bold max-md:ml-auto">{events.length} fato(s)</span>}
             {placing && (
               <span className="inline-flex items-center gap-2 rounded-sm bg-pm-gold px-3 py-1.5 text-sm font-bold text-pm-black">
                 <Crosshair className="h-4 w-4" />Clique no ponto exato {placing.kind === "home" ? `da residência de ${placing.author.name}` : "do fato"}
@@ -587,14 +614,15 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
               </span>
             )}
             {busy && <span className="inline-flex items-center gap-2 text-sm text-pm-muted"><Loader2 className="h-4 w-4 animate-spin" />{busy}</span>}
-            <div className="ml-auto flex flex-wrap gap-1.5">
-              <Button size="sm" variant={moving ? "primary" : "outline"} onClick={() => setMoving((v) => !v)} title="Arrastar pontos e residências para corrigir"><Move />{moving ? "Concluir ajuste" : "Ajustar posições"}</Button>
+            <div className={`ml-auto flex flex-wrap gap-1.5 ${full ? "max-md:w-full max-md:[&>button]:flex-1 max-md:[&>button]:px-2" : ""}`}>
+              <Button size="sm" variant={moving ? "primary" : "outline"} onClick={() => setMoving((v) => !v)} title="Arrastar pontos e residências para corrigir"><Move />{moving ? "Concluir ajuste" : full ? "Ajustar" : "Ajustar posições"}</Button>
               <Button size="sm" onClick={() => setFitKey((k) => k + 1)}><LocateFixed />Enquadrar</Button>
-              <Button size="sm" onClick={exportKml} disabled={!events.length} title="Abre no Google Earth e no Google My Maps"><Download />KML</Button>
-              <Button size="sm" onClick={exportCsv} disabled={!events.length}><Download />CSV</Button>
+              <Button size="sm" className={full ? "max-md:hidden" : ""} onClick={exportKml} disabled={!events.length} title="Abre no Google Earth e no Google My Maps"><Download />KML</Button>
+              <Button size="sm" className={full ? "max-md:hidden" : ""} onClick={exportCsv} disabled={!events.length}><Download />CSV</Button>
+              <Button size="sm" variant={full ? "primary" : "gold"} onClick={full ? exitFull : enterFull}>{full ? <Minimize2 /> : <Maximize2 />}{full ? "Sair da tela cheia" : "Tela cheia"}</Button>
             </div>
           </div>
-          <div className="relative overflow-hidden rounded-sm border border-pm-line bg-pm-sand max-md:!h-[56vh]" style={{ height }}>
+          <div className={`relative overflow-hidden rounded-sm border border-pm-line bg-pm-sand ${full ? "min-h-0 flex-1" : "max-md:!h-[56vh]"}`} style={full ? undefined : { height }}>
             <div ref={mapEl} className="h-full w-full" />
             {!allEvents.length && !placing && (
               <div className="pointer-events-none absolute inset-x-0 top-4 z-[500] mx-auto w-fit max-w-[90%] rounded-sm bg-pm-black/85 px-4 py-2 text-center text-sm text-white">
@@ -607,12 +635,12 @@ ${authorGroups.filter((g) => g.author!.homeLat != null).map((g) => `<Placemark><
               </div>
             )}
           </div>
-          <p className="text-[11px] text-pm-muted">Imagens de satélite: Esri · Ruas: OpenStreetMap. Cada ponto tem link para o Google Maps e o Street View. Material de uso reservado.</p>
+          <p className={`text-[11px] text-pm-muted ${full ? "hidden" : ""}`}>Imagens de satélite: Esri · Ruas: OpenStreetMap. Cada ponto tem link para o Google Maps e o Street View. Material de uso reservado.</p>
         </div>
       </div>
 
       {/* Conhecimento produzido */}
-      {events.length > 0 && (
+      {!full && events.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="rounded-sm border border-pm-line bg-white p-4">
             <p className="pm-eyebrow mb-2">Quando acontece</p>

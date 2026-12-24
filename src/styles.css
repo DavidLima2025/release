@@ -99,6 +99,9 @@
   .pm-field { min-height: 44px; }
   input[type="checkbox"], input[type="radio"] { min-width: 20px; min-height: 20px; }
 }
+/* Mapa em tela cheia: esconde menu e barras (no iPhone não há tela cheia do navegador). */
+body.mapa-cheio { overflow: hidden; }
+body.mapa-cheio .pm-tabbar, body.mapa-cheio .pm-topbar, body.mapa-cheio .pm-rule, body.mapa-cheio .pm-side { display: none !important; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Barra do rodapé sai enquanto o teclado está aberto. */

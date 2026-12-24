@@ -128,7 +128,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
   return (
     <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? "lg:pl-[76px]" : "lg:pl-64"}`}>
       {/* Faixa preta lateral com filete dourado, como no modelo de slides */}
-      <aside className={`pm-stripe fixed inset-y-0 left-0 z-40 hidden flex-col overflow-y-auto bg-pm-black py-6 transition-[width] duration-200 lg:flex ${collapsed ? "w-[76px] px-3" : "w-64 px-4"}`}>
+      <aside className={`pm-side pm-stripe fixed inset-y-0 left-0 z-40 hidden flex-col overflow-y-auto bg-pm-black py-6 transition-[width] duration-200 lg:flex ${collapsed ? "w-[76px] px-3" : "w-64 px-4"}`}>
         <div className={`mb-6 flex items-center ${collapsed ? "flex-col gap-3" : "justify-between px-1"}`}>
           {collapsed ? <SiShield className="h-10 w-auto" /> : <Brand />}
           <button type="button" onClick={toggleCollapsed} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
@@ -140,7 +140,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
         {userBox(collapsed)}
       </aside>
 
-      <div className="pm-stripe sticky top-0 z-40 flex items-center justify-between bg-pm-black px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
+      <div className="pm-topbar pm-stripe sticky top-0 z-40 flex items-center justify-between bg-pm-black px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
         <Brand compact />
       </div>
       <nav data-nav aria-label="Navegação principal" className="pm-tabbar fixed inset-x-0 bottom-0 z-40 border-t-2 border-pm-gold bg-pm-black pb-[env(safe-area-inset-bottom)] lg:hidden">
