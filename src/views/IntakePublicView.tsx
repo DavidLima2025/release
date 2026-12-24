@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, CheckCircle2, FileText, Images, Loader2, RefreshCw, ScanText, Send, ShieldAlert, Trash2, UserPlus } from "lucide-react";
-import { PmmgShield } from "../components/Brand";
+import { SiShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
 import { Field, Input, Select, Textarea } from "../components/ui/input";
 import { supabase } from "../supabase";
@@ -261,7 +261,7 @@ export function IntakePublicView({ token }: { token: string }) {
       <header className="relative bg-pm-black px-4 py-4 text-white">
         <span className="absolute inset-x-0 bottom-0 h-[3px] bg-pm-gold" />
         <div className="mx-auto flex max-w-2xl items-center gap-3">
-          <PmmgShield className="h-12 w-auto" />
+          <SiShield className="h-12 w-auto" />
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">Inteligência</p>
             <h1 className="font-display text-xl font-black uppercase leading-tight">Cadastro de alvo</h1>

@@ -57,7 +57,7 @@ export async function buildFichaInput(a: Author, data: AppData, api: Investigati
   const f = fichaFacts(a, data, api);
   const { gallery = true, extraPhotos = true } = opts;
   const [logo, main, ...extra] = await Promise.all([
-    loadImage("/pmmg-logo.png", true),
+    loadImage("/logo-si.png", true),
     f.photos[0] ? loadImage(data.getIntelFileUrl(f.photos[0].filePath)) : Promise.resolve(undefined),
     ...(extraPhotos ? f.photos.slice(1, 5) : []).map((p) => loadImage(data.getIntelFileUrl(p.filePath))),
   ]);

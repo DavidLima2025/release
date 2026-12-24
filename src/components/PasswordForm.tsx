@@ -4,7 +4,7 @@ import { Check, Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Field, Input } from "./ui/input";
 import { Modal } from "./ui/modal";
-import { PmmgShield } from "./Brand";
+import { SiShield } from "./Brand";
 
 /** Regras mínimas de senha (as mesmas conferidas no servidor: 8+ caracteres). */
 export function passwordProblems(value: string) {
@@ -87,7 +87,7 @@ export function ForcePasswordChange({ name, login = "", onSubmit, onLogout }: { 
       <div className="w-full max-w-md overflow-hidden rounded-sm bg-pm-cream shadow-2xl">
         <div className="relative flex items-center gap-4 bg-pm-black px-6 py-5 text-white">
           <span className="absolute inset-x-0 bottom-0 h-[3px] bg-pm-gold" />
-          <PmmgShield className="h-14 w-auto" />
+          <SiShield className="h-14 w-auto" />
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">Primeiro acesso</p>
             <h1 className="font-display text-2xl font-black uppercase">Defina sua senha</h1>

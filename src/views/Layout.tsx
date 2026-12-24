@@ -4,7 +4,7 @@ import {
   Activity, CalendarDays, Map as MapIcon, Network, ChevronsLeft, ChevronsRight, FolderLock, FolderOpen, GitBranch, KeyRound, ShieldCheck, LayoutDashboard, ListChecks,
   LogOut, Globe2, MoreHorizontal, MonitorPlay, ScanFace, ScanText, Users, X,
 } from "lucide-react";
-import { Brand, PmFooterRule, PmmgShield } from "../components/Brand";
+import { Brand, PmFooterRule, SiShield } from "../components/Brand";
 import { InstallApp } from "../components/InstallApp";
 import type { AppData } from "../hooks/useAppData";
 
@@ -130,7 +130,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
       {/* Faixa preta lateral com filete dourado, como no modelo de slides */}
       <aside className={`pm-stripe fixed inset-y-0 left-0 z-40 hidden flex-col overflow-y-auto bg-pm-black py-6 transition-[width] duration-200 lg:flex ${collapsed ? "w-[76px] px-3" : "w-64 px-4"}`}>
         <div className={`mb-6 flex items-center ${collapsed ? "flex-col gap-3" : "justify-between px-1"}`}>
-          {collapsed ? <PmmgShield className="h-10 w-auto" /> : <Brand />}
+          {collapsed ? <SiShield className="h-10 w-auto" /> : <Brand />}
           <button type="button" onClick={toggleCollapsed} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-white/60 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
             {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
