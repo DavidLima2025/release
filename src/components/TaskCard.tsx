@@ -50,6 +50,7 @@ export function TaskCard({ task, data, onEdit, onPostpone, defaultOpen = false }
             <span className="inline-flex items-center gap-1"><UserRound className="h-3 w-3" />{task.responsible}</span>
             <span>Dia {formatBR(task.date)}</span>
             <span className={task.status === "Atrasada" ? "font-bold text-status-late" : task.status === "Risco de prazo" ? "font-bold text-[#8a6200]" : ""}>{deadlineText(task, data.today)} · prazo {formatBR(task.overdueDate)}</span>
+            {task.completedOn && <span className="font-bold text-status-done">Concluída em {formatBR(task.completedOn)}</span>}
             <span>{task.workflow}</span>
           </p>
         </div>

@@ -5,8 +5,7 @@ import { Card, CardContent, EmptyState } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
 import { STATUS_COLOR } from "../components/ui/badge";
 import { TaskCard } from "../components/TaskCard";
-import { PRIORITIES, STATUSES, TASK_TYPES, Task, countByStatus, isOpen, matchesText } from "../lib/domain";
-import { isSameMonth, parseISODate } from "../lib/dates";
+import { PRIORITIES, STATUSES, TASK_TYPES, Task, countByStatus, matchesText, openOrDoneInMonth } from "../lib/domain";
 import type { AppData } from "../hooks/useAppData";
 
 type Props = {
@@ -33,11 +32,9 @@ export function TarefasView({ data, statusFilter, setStatusFilter, onEdit, onPos
   const activeFilters = [responsible, type, priority, date, onlyMine].filter(Boolean).length;
 
   const searching = Boolean(query.trim() || date);
-  const reference = parseISODate(data.today);
 
-  const base = useMemo(() => data.tasks.filter((task) => {
+  const base = useMemo(() => (searching ? data.tasks : openOrDoneInMonth(data.tasks, data.today)).filter((task) => {
     // Sem pesquisa: abertas sempre aparecem; concluídas só as do mês atual. A pesquisa olha o histórico inteiro.
-    if (!searching && !isOpen(task) && !isSameMonth(task.date, reference)) return false;
     if (responsible && task.responsibleId !== responsible) return false;
     if (onlyMine && task.responsibleId !== data.currentUser?.id) return false;
     if (type && task.type !== type) return false;
