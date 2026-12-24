@@ -99,6 +99,8 @@ export type Task = {
   date: string; officialDeadline: string; internalDeadline: string; overdueDate: string;
   workflowId: string; workflow: string; checklist: string[]; done: boolean[]; notes: string;
   createdAt: string;
+  /** Dia em que foi concluída (gravado pelo banco). Vazio nas concluídas antes desse registro existir. */
+  completedOn: string;
 };
 
 export type Attachment = {
@@ -159,8 +161,8 @@ export function isOpen(task: Task) {
   return task.status !== "Concluída";
 }
 
-/** Abertas sempre; concluídas só as do mês da data de referência (mesma regra da lista de Demandas). */
-export const openOrDoneInMonth = (tasks: Task[], today: string) => tasks.filter((t) => t.status !== "Concluída" || t.date.slice(0, 7) === today.slice(0, 7));
+/** Abertas sempre; concluídas só as que foram concluídas no mês. Sem a data de conclusão (antigas), vale o dia da demanda. */
+export const openOrDoneInMonth = (tasks: Task[], today: string) => tasks.filter((t) => t.status !== "Concluída" || (t.completedOn || t.date).slice(0, 7) === today.slice(0, 7));
 
 export function countByStatus(tasks: Task[]) {
   return STATUSES.reduce((acc, status) => {
@@ -224,6 +226,7 @@ export function normalizeTask(row: any, today = todayISO()): Task {
     done,
     notes: row.notes || "",
     createdAt: row.created_at || "",
+    completedOn: row.completed_on || "",
   };
 }
 
