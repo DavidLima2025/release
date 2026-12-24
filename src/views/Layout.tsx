@@ -23,6 +23,8 @@ type Props = {
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
+  /** Sino de avisos: um na barra do celular, outro no topo do computador. */
+  bell: (dark: boolean) => React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -35,7 +37,7 @@ function readCollapsed() {
   try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
 }
 
-export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePassword, onSecurity, title, subtitle, actions, children }: Props) {
+export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePassword, onSecurity, title, subtitle, actions, bell, children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const { permissions, currentUser } = data;
@@ -142,6 +144,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
 
       <div className="pm-topbar pm-stripe sticky top-0 z-40 flex items-center justify-between bg-pm-black px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
         <Brand compact />
+        <div className="mr-2">{bell(true)}</div>
       </div>
       <nav data-nav aria-label="Navegação principal" className="pm-tabbar fixed inset-x-0 bottom-0 z-40 border-t-2 border-pm-gold bg-pm-black pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto flex h-16 max-w-2xl px-1">
@@ -175,7 +178,7 @@ export function Layout({ view, setView, data, onOpenTv, onImportBo, onChangePass
             <h1 className="pm-title">{title}</h1>
             <p className="pm-subtitle">{subtitle}</p>
           </div>
-          {actions && <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1">{actions}</div>}
+          <div className={`flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1 ${actions ? "" : "max-lg:hidden"}`}>{actions}<div className="hidden lg:block">{bell(false)}</div></div>
         </header>
         <div key={view} className="anim-fade">{children}</div>
         <PmFooterRule />

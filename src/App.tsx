@@ -10,6 +10,8 @@ import { ToastStack, useToasts } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Button } from "./components/ui/button";
 import { EmptyState } from "./components/ui/card";
+import { NotificationBell } from "./components/NotificationBell";
+import { useNotifications, type Notice } from "./hooks/useNotifications";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { PostponeModal } from "./components/PostponeModal";
 import { BoImportModal } from "./components/BoImportModal";
@@ -65,6 +67,7 @@ function AuthenticatedApp() {
   const { toasts, notify } = useToasts();
   const data = useAppData(notify);
   const investigations = useInvestigations(data, notify);
+  const notices = useNotifications(data.accessReady ? data.currentUser?.id : undefined, notify);
   const [openInvestigationId, setOpenInvestigationId] = useState("");
   const [newInvestigationOpen, setNewInvestigationOpen] = useState(false);
 
@@ -125,6 +128,17 @@ function AuthenticatedApp() {
     <Button variant="primary" onClick={() => setNewInvestigationOpen(true)}><FolderLock />Novo levantamento de inteligência</Button>
   ) : undefined;
 
+  // Clicou no aviso: abre a demanda (ou a lista, para quem só lê) ou a tela de alvos, no cadastro externo.
+  const openNotice = (n: Notice) => {
+    setOpenInvestigationId("");
+    if (n.kind === "externo") { setView("alvos"); return; }
+    const task = data.tasks.find((t) => t.id === n.demandId);
+    setStatusFilter(task ? task.status : "Todas"); setView("tarefas"); window.scrollTo({ top: 0 });
+    if (!task) notify("Esta demanda não existe mais.", "info");
+    else if (data.permissions.edit) openEdit(task);
+  };
+  const bell = (dark: boolean) => <NotificationBell api={notices} onOpen={openNotice} dark={dark} isAdmin={data.currentUser?.role === "Administrador"} />;
+
   const submitTask = async (values: any, file?: File | null) => {
     if (taskForm.task) return data.updateTask(taskForm.task.id, values);
     const created = await data.createTasks(values);
@@ -137,7 +151,7 @@ function AuthenticatedApp() {
   return (
     <RolesProvider api={investigations} enabled={data.permissions.investigations}>
       <Layout view={current} setView={(next) => { setView(next); setOpenInvestigationId(""); }} data={data} onOpenTv={() => setTvOpen(true)} onImportBo={() => setImportOpen(true)}
-        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" && subtitle ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions}>
+        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" && subtitle ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions} bell={bell}>
         {!data.loading && canDemands && <AudienciaBanner tasks={data.tasks} today={data.today} onOpen={(date) => { selectDate(date); setView("painel"); setOpenInvestigationId(""); }} />}
         {data.loading || !data.accessReady ? (
           <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando dados…</div>
