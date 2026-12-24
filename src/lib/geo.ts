@@ -124,6 +124,9 @@ export function polygonArea(poly: LatLng[]) {
 /** Círculo de Canter: diâmetro = os dois fatos mais distantes; a base do autor costuma estar dentro (hipótese do "saqueador"). */
 export function canterCircle(points: LatLng[]): { center: LatLng; radius: number } | null {
   if (points.length < 2) return null;
+  // Os dois pontos mais distantes estão sempre na envoltória: basta comparar esses (rápido com milhares de fatos).
+  const hull = points.length > 50 ? convexHull(points) : points;
+  if (hull.length >= 2) points = hull;
   let best = { a: points[0], b: points[1], d: -1 };
   for (let i = 0; i < points.length; i += 1) for (let j = i + 1; j < points.length; j += 1) {
     const d = distance(points[i], points[j]);
@@ -135,7 +138,16 @@ export function canterCircle(points: LatLng[]): { center: LatLng; radius: number
 /** Distância média ao vizinho mais próximo (dispersão dos fatos). */
 export function meanNearestNeighbor(points: LatLng[]) {
   if (points.length < 2) return 0;
-  return points.reduce((sum, p, i) => sum + Math.min(...points.filter((_, j) => j !== i).map((q) => distance(p, q))), 0) / points.length;
+  // Ordenado por latitude: para de procurar quando só a diferença de latitude já passa do melhor.
+  const s = [...points].sort((a, b) => a.lat - b.lat);
+  let sum = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    let best = Infinity;
+    for (let j = i + 1; j < s.length && rad(s[j].lat - s[i].lat) * R < best; j += 1) best = Math.min(best, distance(s[i], s[j]));
+    for (let j = i - 1; j >= 0 && rad(s[i].lat - s[j].lat) * R < best; j -= 1) best = Math.min(best, distance(s[i], s[j]));
+    sum += best;
+  }
+  return sum / s.length;
 }
 
 export type GridCell = { center: LatLng; bounds: [LatLng, LatLng]; value: number };
@@ -177,7 +189,8 @@ export function hotspots<T extends LatLng>(points: T[], meters = 300) {
   const map = new Map<string, T[]>();
   for (const p of points) {
     const key = `${Math.floor(rad(p.lat) * R / meters)}:${Math.floor(rad(p.lng) * R * Math.cos(rad(p.lat)) / meters)}`;
-    map.set(key, [...(map.get(key) || []), p]);
+    const cell = map.get(key);
+    if (cell) cell.push(p); else map.set(key, [p]);
   }
   return [...map.values()].filter((g) => g.length > 1).map((g) => ({ center: centroid(g)!, items: g })).sort((a, b) => b.items.length - a.items.length);
 }

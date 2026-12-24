@@ -102,6 +102,7 @@
 /* Mapa em tela cheia: esconde menu e barras (no iPhone não há tela cheia do navegador). */
 body.mapa-cheio { overflow: hidden; }
 body.mapa-cheio .pm-tabbar, body.mapa-cheio .pm-topbar, body.mapa-cheio .pm-rule, body.mapa-cheio .pm-side { display: none !important; }
+.pm-cluster { display: grid; place-items: center; border-radius: 50%; background: #0b0b0c; color: #fff; border: 2px solid #cfc29b; box-shadow: 0 1px 5px #0008; font: 800 12px/1 Raleway, system-ui; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Barra do rodapé sai enquanto o teclado está aberto. */

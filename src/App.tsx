@@ -33,10 +33,9 @@ import { InvestigationDetail } from "./views/InvestigationDetail";
 import { IntakePublicView } from "./views/IntakePublicView";
 import { OrganogramasView } from "./views/OrganogramasView";
 
-const CrimeMap = lazy(() => import("./views/CrimeMap"));
+const MapaView = lazy(() => import("./views/MapaView"));
 const OsintView = lazy(() => import("./views/OsintView").then((m) => ({ default: m.OsintView })));
 const FaceCompareView = lazy(() => import("./views/FaceCompareView").then((m) => ({ default: m.FaceCompareView })));
-import { reportsAsItems } from "./lib/reportItems";
 
 const TITLES: Record<View, [string, string]> = {
   painel: ["Painel operacional", "Calendário e demandas do dia"],
@@ -157,7 +156,7 @@ function AuthenticatedApp() {
               : <InvestigationsView data={data} api={investigations} onOpen={(inv) => { setOpenInvestigationId(inv.id); window.scrollTo({ top: 0 }); }} createOpen={newInvestigationOpen} setCreateOpen={setNewInvestigationOpen} />)}
             {current === "mapa" && (
               <Suspense fallback={<div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando o mapa…</div>}>
-                <CrimeMap data={data} api={investigations} items={[...investigations.items, ...reportsAsItems(data.authorReports)]} investigations={investigations.investigations} height="72vh" />
+                <MapaView data={data} api={investigations} notify={notify} />
               </Suspense>
             )}
             {current === "rede" && <OrganogramasView data={data} api={data.permissions.investigations ? investigations : undefined}
