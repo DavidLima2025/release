@@ -159,6 +159,9 @@ export function isOpen(task: Task) {
   return task.status !== "Concluída";
 }
 
+/** Abertas sempre; concluídas só as do mês da data de referência (mesma regra da lista de Demandas). */
+export const openOrDoneInMonth = (tasks: Task[], today: string) => tasks.filter((t) => t.status !== "Concluída" || t.date.slice(0, 7) === today.slice(0, 7));
+
 export function countByStatus(tasks: Task[]) {
   return STATUSES.reduce((acc, status) => {
     acc[status] = tasks.filter((task) => task.status === status).length;

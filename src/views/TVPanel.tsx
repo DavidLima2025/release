@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { SiShield } from "../components/Brand";
 import { STATUS_COLOR } from "../components/ui/badge";
-import { STATUSES, countByStatus, isOpen } from "../lib/domain";
+import { STATUSES, countByStatus, openOrDoneInMonth, isOpen } from "../lib/domain";
 import { formatBR } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
 
@@ -17,7 +17,7 @@ export function TVPanel({ data, onClose }: { data: AppData; onClose: () => void 
   }, [onClose]);
 
   const { tasks, users, today } = data;
-  const counts = countByStatus(tasks);
+  const counts = countByStatus(openOrDoneInMonth(tasks, today));
   const late = tasks.filter((t) => t.status === "Atrasada").sort((a, b) => a.overdueDate.localeCompare(b.overdueDate));
   const risk = tasks.filter((t) => t.status === "Risco de prazo").sort((a, b) => a.overdueDate.localeCompare(b.overdueDate));
   const todays = tasks.filter((t) => t.date === today);
@@ -61,7 +61,7 @@ export function TVPanel({ data, onClose }: { data: AppData; onClose: () => void 
       <section className="grid grid-cols-5 gap-4">
         {STATUSES.map((s) => (
           <div key={s} className="border-t-4 bg-white/5 p-5" style={{ borderColor: STATUS_COLOR[s] }}>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-white/70">{s}</p>
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-white/70">{s === "Concluída" ? "Concluídas no mês" : s}</p>
             <p className="mt-2 font-display text-7xl font-black leading-none tabular-nums">{counts[s]}</p>
           </div>
         ))}

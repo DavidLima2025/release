@@ -3,7 +3,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, EmptyState } from "../components/ui/card";
 import { STATUS_COLOR } from "../components/ui/badge";
 import { TaskCard } from "../components/TaskCard";
-import { STATUSES, Status, Task, countByStatus } from "../lib/domain";
+import { STATUSES, Status, Task, countByStatus, openOrDoneInMonth } from "../lib/domain";
 import { buildCalendarDays, formatBR, monthLabel, parseISODate, weekdayLabel } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
 import { UpcomingAudiencias } from "../components/AudienciaPanel";
@@ -14,7 +14,7 @@ const STAT_META: Record<Status, { label: string; icon: any }> = {
   Atrasada: { label: "Atrasadas", icon: AlertTriangle },
   Paralisada: { label: "Paralisadas", icon: PauseCircle },
   "Risco de prazo": { label: "Risco de prazo", icon: Clock },
-  "Concluída": { label: "Concluídas", icon: CheckCircle2 },
+  "Concluída": { label: "Concluídas no mês", icon: CheckCircle2 },
 };
 
 export function StatCards({ tasks, onOpen }: { tasks: Task[]; onOpen: (status: Status) => void }) {
@@ -64,7 +64,7 @@ export function PainelView({ data, selectedDate, setSelectedDate, monthDate, set
 
   return (
     <div className="space-y-6">
-      <StatCards tasks={data.tasks} onOpen={onOpenStatus} />
+      <StatCards tasks={openOrDoneInMonth(data.tasks, data.today)} onOpen={onOpenStatus} />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px] xl:items-start">
         <Card>
