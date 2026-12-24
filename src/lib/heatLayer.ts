@@ -30,7 +30,8 @@ export function createHeatLayer(L: typeof Leaflet, points: HeatPoint[], options:
       const canvas = (this._canvas = L.DomUtil.create("canvas", "leaflet-layer leaflet-zoom-hide") as HTMLCanvasElement);
       canvas.style.pointerEvents = "none";
       canvas.style.opacity = String(opacity);
-      map.getPanes().overlayPane.appendChild(canvas);
+      // Por baixo dos pontos e das linhas.
+      map.getPanes().overlayPane.insertBefore(canvas, map.getPanes().overlayPane.firstChild);
       map.on("moveend zoomend resize viewreset", this._reset, this);
       this._reset();
     },
@@ -68,7 +69,7 @@ export function createHeatLayer(L: typeof Leaflet, points: HeatPoint[], options:
       sctx.beginPath();
       sctx.arc(size / 2 - size * 2, size / 2 - size * 2, r * 0.6, 0, Math.PI * 2);
       sctx.fill();
-      const max = Math.max(1, ...points.map((p) => p[2] ?? 1)) * 1.6;
+      const max = points.reduce((m, p) => Math.max(m, p[2] ?? 1), 1) * 1.6;
       for (const [lat, lng, w] of points) {
         const pt = map.latLngToContainerPoint([lat, lng]);
         if (pt.x < -size || pt.y < -size || pt.x > canvas.width + size || pt.y > canvas.height + size) continue;
