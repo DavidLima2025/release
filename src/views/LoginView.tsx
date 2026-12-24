@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { useState } from "react";
 import { Loader2, Lock, ShieldCheck } from "lucide-react";
-import { PmmgShield } from "../components/Brand";
+import { SiShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/input";
 import { InstallApp } from "../components/InstallApp";
@@ -36,7 +36,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
       <section className="relative hidden flex-col overflow-hidden lg:flex">
         <div className="relative flex flex-[1.2] items-end justify-center bg-pm-black pb-0">
           <div className="absolute inset-x-0 bottom-0 h-10 bg-[repeating-linear-gradient(110deg,#0b0b0c_0_28px,#1c1b1b_28px_40px,#3a3a3a_40px_42px)]" />
-          <PmmgShield className="anim-rise relative z-10 -mb-24 h-80 w-auto" />
+          <SiShield className="anim-rise relative z-10 -mb-24 h-80 w-auto" />
         </div>
         <div className="flex flex-1 flex-col items-center justify-end bg-pm-gold px-10 pb-14 text-center">
           <h1 className="anim-rise font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI</h1>
@@ -47,7 +47,7 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
       <section className="pm-stripe flex items-center justify-center bg-pm-cream p-6 max-lg:items-start lg:shadow-none">
         <div className="anim-stagger w-full max-w-sm">
           <div className="mb-8 -mx-6 -mt-6 flex flex-col items-center border-b-4 border-pm-gold bg-pm-black px-6 pb-6 pt-9 text-center lg:hidden">
-            <PmmgShield className="h-24 w-auto" />
+            <SiShield className="h-24 w-auto" />
             <p className="mt-3 font-display text-3xl font-black uppercase text-white">SI</p>
             <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.24em] text-pm-gold-light">Observar · Analisar · Antecipar</p>
           </div>

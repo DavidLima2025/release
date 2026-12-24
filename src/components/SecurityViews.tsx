@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2, LogOut, MonitorSmartphone, ShieldCheck, Smartphone } from "lucide-react";
-import { PmmgShield } from "./Brand";
+import { SiShield } from "./Brand";
 import { Button } from "./ui/button";
 import { Field, Input } from "./ui/input";
 import { Modal } from "./ui/modal";
@@ -67,7 +67,7 @@ export function ForceTwoFactor({ name, begin, confirm, onLogout }: {
       <div className="w-full max-w-lg overflow-hidden rounded-sm bg-pm-cream shadow-2xl">
         <div className="relative flex items-center gap-4 bg-pm-black px-6 py-5 text-white">
           <span className="absolute inset-x-0 bottom-0 h-[3px] bg-pm-gold" />
-          <PmmgShield className="h-14 w-auto" />
+          <SiShield className="h-14 w-auto" />
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-pm-gold-light">Proteção da conta</p>
             <h1 className="font-display text-2xl font-black uppercase">Verificação em duas etapas</h1>

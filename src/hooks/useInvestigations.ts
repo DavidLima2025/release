@@ -488,7 +488,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
       });
     }
     const userName = (id: string) => { const u = data.users.find((x) => x.id === id); return u ? u.warName || u.name : ""; };
-    const logo = await loadImage("/pmmg-logo.png", true);
+    const logo = await loadImage("/logo-si.png", true);
     const [{ buildReport }, renderer] = await Promise.all([
       import("../lib/report/model"),
       format === "pdf" ? import("../lib/report/pdf") : import("../lib/report/pptx"),

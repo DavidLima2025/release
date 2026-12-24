@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { PmmgShield } from "../components/Brand";
+import { SiShield } from "../components/Brand";
 import { STATUS_COLOR } from "../components/ui/badge";
 import { STATUSES, countByStatus, isOpen } from "../lib/domain";
 import { formatBR } from "../lib/dates";
@@ -43,7 +43,7 @@ export function TVPanel({ data, onClose }: { data: AppData; onClose: () => void 
     <div className="fixed inset-0 z-[100] flex flex-col gap-5 overflow-auto bg-pm-black p-6 text-white">
       <header className="pm-stripe flex items-center justify-between gap-6 border-b border-pm-gold/40 pb-5 pr-4">
         <div className="flex items-center gap-5">
-          <PmmgShield className="h-20 w-auto" />
+          <SiShield className="h-20 w-auto" />
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.35em] text-pm-gold-light">● Ao vivo · Seção de Inteligência</p>
             <h1 className="font-display text-5xl font-black uppercase tracking-tight">SI</h1>

@@ -67,7 +67,7 @@ export function DossieModal({ open, onClose, data, api, inv, targets, links }: P
     const bytes = await renderDossie({
       code: inv.code, title: inv.title, status: inv.status, responsible: userName(inv.responsibleId), objective: inv.objective,
       targets, links, people, fichas, orgImage, orgParts,
-      logo: (await loadImage("/pmmg-logo.png", true)) as ReportImage | undefined,
+      logo: (await loadImage("/logo-si.png", true)) as ReportImage | undefined,
       generatedBy: data.currentUser?.warName || data.currentUser?.name || "",
       generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
     });
