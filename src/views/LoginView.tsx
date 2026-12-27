@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Loader2, Lock, ShieldCheck } from "lucide-react";
 import { SiShield } from "../components/Brand";
 import { Button } from "../components/ui/button";
-import { Field, Input } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { Modal } from "../components/ui/modal";
+import { CapaSerra } from "../components/CapaSerra";
 import { InstallApp } from "../components/InstallApp";
 import { PasswordInput } from "../components/PasswordForm";
 
@@ -17,6 +19,9 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
   const [trust, setTrust] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(false);
+  // No celular o teclado não abre sozinho: a pessoa vê a tela antes.
+  const comMouse = window.matchMedia("(pointer: fine)").matches;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -31,51 +36,50 @@ export function LoginView({ onLogin }: { onLogin: (login: string, password: stri
   };
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      {/* Lado esquerdo: capa no estilo do slide de título do modelo */}
-      <section className="relative hidden flex-col overflow-hidden lg:flex">
-        <div className="relative flex flex-[1.2] items-end justify-center bg-pm-black pb-0">
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-[repeating-linear-gradient(110deg,#0b0b0c_0_28px,#1c1b1b_28px_40px,#3a3a3a_40px_42px)]" />
-          <SiShield className="anim-rise relative z-10 -mb-24 h-80 w-auto" />
+    <main className="relative grid min-h-screen min-h-dvh items-end justify-items-center overflow-hidden bg-pm-black px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[46dvh] text-white">
+      <CapaSerra className="absolute inset-0 h-full w-full" />
+      <div className="absolute inset-0 bg-[linear-gradient(transparent_38dvh,#0b0b0cd9_54dvh,#0b0b0c_72dvh)]" />
+      {/* Centro da lua: acompanha a escala do desenho (300 de 1000 na altura, 1600 de largura). */}
+      <div className="pointer-events-none absolute inset-x-0 top-[max(18.75vw,30dvh)] flex -translate-y-1/2 justify-center"><SiShield className="anim-rise h-[29dvh] w-auto" /></div>
+      <div className="relative w-full max-w-sm">
+        <h1 className="text-center font-display text-2xl font-black tracking-tight">Seção de Inteligência</h1>
+        <form onSubmit={submit} className="mt-5 space-y-3.5">
+          <Campo label="Usuário"><Input name="username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus={comMouse} className={campo} /></Campo>
+          <Campo label="Senha"><PasswordInput name="password" value={password} onChange={setPassword} autoComplete="current-password" className={campo} /></Campo>
+          {askOtp && (
+            <Campo label="Código de verificação" hint="Abra o aplicativo autenticador e digite os 6 números que aparecem para o SI.">
+              <Input name="one-time-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus className={`${campo} text-center !text-2xl font-black tracking-[0.4em]`} />
+            </Campo>
+          )}
+          {askOtp && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="h-5 w-5 accent-pm-gold" />
+              <span>Confiar neste aparelho <span className="text-white/75">(não pedir o código por 30 dias)</span></span>
+            </label>
+          )}
+          {error && <p role="alert" className="rounded-lg bg-status-late px-3 py-2.5 text-sm font-semibold">{error}</p>}
+          <Button type="submit" variant="gold" size="lg" className="!h-14 w-full !rounded-xl !text-base" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : askOtp ? <ShieldCheck /> : <Lock />}{askOtp ? "Confirmar código" : "Entrar"}</Button>
+        </form>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-semibold text-pm-gold-light">
+          <InstallApp className="inline-flex min-h-11 items-center gap-2 underline decoration-pm-gold underline-offset-4" />
+          <button type="button" onClick={() => setInfo(true)} className="min-h-11 underline decoration-pm-gold underline-offset-4">Privacidade e uso</button>
         </div>
-        <div className="flex flex-1 flex-col items-center justify-end bg-pm-gold px-10 pb-14 text-center">
-          <h1 className="anim-rise font-display text-5xl font-black uppercase tracking-tight text-pm-black">SI</h1>
-          <p className="anim-rise mt-3 text-sm font-bold uppercase tracking-[0.3em] text-pm-black/80">Observar · Analisar · Antecipar</p>
+      </div>
+      <Modal open={info} onClose={() => setInfo(false)} size="md" title="Privacidade e uso">
+        <div className="space-y-3 text-sm leading-relaxed text-pm-ink">
+          <p><b>Uso restrito.</b> O acesso é individual. Não empreste seu usuário nem sua senha.</p>
+          <p><b>Registro.</b> Entradas, consultas e alterações ficam registradas em auditoria.</p>
+          <p><b>Dados.</b> As informações servem só à produção de conhecimento de inteligência. Não copie nem compartilhe fora do serviço.</p>
+          <p><b>Aparelho.</b> Use só em aparelho com bloqueio de tela e saia do sistema ao terminar.</p>
+          <p><b>Esqueceu a senha?</b> Procure o administrador do sistema.</p>
         </div>
-      </section>
-
-      <section className="pm-stripe flex items-center justify-center bg-pm-cream p-6 max-lg:items-start lg:shadow-none">
-        <div className="anim-stagger w-full max-w-sm">
-          <div className="mb-8 -mx-6 -mt-6 flex flex-col items-center border-b-4 border-pm-gold bg-pm-black px-6 pb-6 pt-9 text-center lg:hidden">
-            <SiShield className="h-24 w-auto" />
-            <p className="mt-3 font-display text-3xl font-black uppercase text-white">SI</p>
-            <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.24em] text-pm-gold-light">Observar · Analisar · Antecipar</p>
-          </div>
-          <p className="pm-eyebrow">Polícia Militar de Minas Gerais</p>
-          <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-pm-black">Acesso restrito</h2>
-          <p className="mt-1 text-sm text-pm-muted">Controle de demandas da Seção de Inteligência</p>
-          <p className="mt-4 text-xs text-pm-muted">Acesso individual e registrado em auditoria. Esqueceu a senha? Procure o administrador do sistema.</p>
-          <form onSubmit={submit} className="mt-8 space-y-4">
-            <Field label="Usuário"><Input name="username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus className="h-12" /></Field>
-            <Field label="Senha" hint="Use o olho para conferir a senha que o navegador preencheu."><PasswordInput name="password" value={password} onChange={setPassword} autoComplete="current-password" className="h-12" /></Field>
-            {askOtp && (
-              <Field label="Código de verificação" hint="Abra o aplicativo autenticador no celular e digite os 6 números que aparecem para o SI.">
-                <Input name="one-time-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus className="h-12 text-center text-2xl font-black tracking-[0.4em]" />
-              </Field>
-            )}
-            {askOtp && (
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-pm-ink">
-                <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="h-4 w-4 accent-pm-gold" />
-                Confiar neste aparelho <span className="text-pm-muted">(não pedir o código por 30 dias)</span>
-              </label>
-            )}
-            {error && <p className="rounded-sm border-l-4 border-status-late bg-red-50 px-3 py-2 text-sm font-semibold text-status-late">{error}</p>}
-            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : askOtp ? <ShieldCheck /> : <Lock />}{askOtp ? "Confirmar código" : "Entrar"}</Button>
-          </form>
-          <InstallApp className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-sm border border-pm-line bg-white text-sm font-bold text-pm-ink" />
-          <div className="mt-10 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]"><span className="shrink-0 whitespace-nowrap">PMMG</span><div className="pm-rule" /></div>
-        </div>
-      </section>
+      </Modal>
     </main>
   );
+}
+
+const campo = "!h-[52px] !rounded-xl !border-pm-gold !bg-pm-black/70 !text-white";
+
+function Campo({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return <label className="pm-campo-escuro block"><span className="mb-1.5 block text-sm font-bold">{label}</span>{children}{hint && <span className="mt-1 block text-xs text-white/75">{hint}</span>}</label>;
 }

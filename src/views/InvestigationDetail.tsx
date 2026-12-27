@@ -71,7 +71,7 @@ export function InvestigationDetail({ data, api, investigation: inv, onBack }: P
 
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden bg-pm-black p-5 text-white md:p-6">
+      <div data-dossie className="relative overflow-hidden bg-pm-black p-5 text-white md:p-6">
         <div className="absolute inset-y-0 right-0 hidden w-40 bg-pm-gold [clip-path:polygon(45%_0,100%_0,100%_100%,0_100%)] md:block" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">

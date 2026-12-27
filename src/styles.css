@@ -6,7 +6,7 @@
    títulos em Rawline Black caixa-alta e detalhes em paralelogramo. */
 
 @layer base {
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; overscroll-behavior-x: none; }
   body {
     @apply m-0 min-h-screen bg-pm-cream font-sans text-pm-ink antialiased;
     font-weight: 400;
@@ -69,6 +69,13 @@
   .anim-rise { animation: pmRise .28s cubic-bezier(.2,.7,.2,1) both; }
   .anim-pop { animation: pmPop .2s cubic-bezier(.2,.7,.2,1) both; }
   .anim-toast { animation: pmSlideRight .24s cubic-bezier(.2,.7,.2,1) both; }
+  /* Resposta aos toques: confirma, revela, troca o ícone. */
+  @keyframes pmPulsa { 0% { scale: 1; box-shadow: 0 0 0 0 #2e6b3a99; } 35% { scale: 1.02; } 100% { scale: 1; box-shadow: 0 0 0 14px #2e6b3a00; } }
+  @keyframes pmRevela { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+  @keyframes pmTroca { from { opacity: 0; filter: blur(6px); scale: .5; } }
+  .anim-pulsa { animation: pmPulsa .55s ease-out; }
+  .anim-revela { animation: pmRevela .28s cubic-bezier(.2,.7,.2,1); }
+  .anim-troca { animation: pmTroca .3s ease-out both; }
   /* Entrada em cascata (ex.: grade de alvos no 1º carregamento). */
   .anim-stagger > * { animation: pmRise .34s cubic-bezier(.2,.7,.2,1) both; }
   .anim-stagger > *:nth-child(1){animation-delay:.02s} .anim-stagger > *:nth-child(2){animation-delay:.05s}
@@ -105,6 +112,27 @@ body.mapa-cheio .pm-tabbar, body.mapa-cheio .pm-topbar, body.mapa-cheio .pm-rule
 .pm-cluster { display: grid; place-items: center; border-radius: 50%; background: #0b0b0c; color: #fff; border: 2px solid #cfc29b; box-shadow: 0 1px 5px #0008; font: 800 12px/1 Raleway, system-ui; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* Barra do celular: pílula flutuante, menu que cresce dela e atalhos. */
+.pm-pilula { position: fixed; inset: auto 12px calc(10px + env(safe-area-inset-bottom)); margin-inline: auto; max-width: 620px; padding: 5px; border-radius: 18px; background: #0b0b0c; box-shadow: 0 0 0 1px #9b8a5c, 0 8px 24px #0007; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: inset .26s cubic-bezier(.2,.7,.2,1), max-width .26s; }
+.pm-pilula.encolhida { inset-inline: 15%; max-width: 380px; }
+.pm-marca { position: absolute; inset: 0 auto 0 0; border-radius: 13px; background: #cfc29b; transition: transform .3s cubic-bezier(.3,1.25,.5,1), width .2s; }
+.pm-aba { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; border-radius: 13px; color: #ffffffd9; font-size: 12px; font-weight: 700; line-height: 1.2; touch-action: manipulation; transition: min-height .26s, color .2s, scale .3s; }
+.pm-aba[aria-current] { color: #0b0b0c; }
+.pm-aba[aria-current] svg { animation: pmToca .42s ease-out; }
+@keyframes pmToca { 30% { transform: translateY(-4px) scale(1.16); } 65% { transform: translateY(1px) scale(.96); } }
+.pm-aba span { max-width: 100%; max-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: max-height .22s, opacity .18s; }
+.encolhida .pm-aba { min-height: 44px; gap: 0; }
+.encolhida .pm-aba span { max-height: 0; opacity: 0; }
+.pm-aba em { position: absolute; left: 50%; top: 4px; margin-left: 6px; min-width: 18px; border-radius: 9px; background: #b3261e; padding: 0 5px; color: #fff; font-size: 11px; font-style: normal; line-height: 18px; text-align: center; }
+.pm-menu { position: fixed; inset: auto 12px calc(10px + env(safe-area-inset-bottom) + var(--teclado, 0px)); z-index: 70; display: flex; flex-direction: column; margin-inline: auto; max-width: 620px; max-height: calc(100dvh - 90px - var(--teclado, 0px)); padding: 14px 12px 12px; border-radius: 18px; background: #0b0b0c; color: #fff; box-shadow: 0 0 0 1px #9b8a5c, 0 8px 28px #0009; animation: pmMenu .24s cubic-bezier(.2,.7,.2,1); }
+@keyframes pmMenu { from { clip-path: inset(calc(100% - 64px) 0 0 80% round 18px); } to { clip-path: inset(0 round 18px); } }
+.pm-atalhos { position: fixed; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 70; display: grid; min-width: 220px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 8px 28px #0008; transform-origin: 50% 100%; animation: pmPop .2s cubic-bezier(.2,.7,.2,1); }
+.pm-atalhos button { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 8px 14px; border-radius: 10px; color: #231f20; font-size: 15px; font-weight: 700; text-align: left; }
+.pm-atalhos button:hover { background: #f3f0e7; }
+.pm-campo-escuro button { color: #cfc29b !important; height: 44px; top: 4px; }
+.pm-campo-escuro input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: inset 0 0 0 60px #1a1812; }
+::view-transition-group(cresce) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2,.7,.2,1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
 /* Barra do rodapé sai enquanto o teclado está aberto. */
 @media (max-width: 1023px) {
   body:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea):focus) .pm-tabbar { display: none; }
