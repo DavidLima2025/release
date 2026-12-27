@@ -1,10 +1,13 @@
-import { Suspense, lazy, useCallback, useState } from "react";
-import { FolderLock, Gavel, Loader2, Plus, ScanText } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Clock, FolderLock, FolderOpen, Gavel, ListChecks, Loader2, Network, Plus, ScanFace, ScanText, UserRound } from "lucide-react";
 import { supabaseConfigured } from "./supabase";
 import { useAppData } from "./hooks/useAppData";
 import { useInvestigations } from "./hooks/useInvestigations";
 import { RolesProvider } from "./components/RoleTools";
-import { Status, TAB_META, Task } from "./lib/domain";
+import { Status, TAB_META, Task, matchesText } from "./lib/domain";
+import { cresce } from "./lib/movimento";
+import { Esqueleto } from "./components/Esqueleto";
+import type { Achado, Atalho } from "./components/BarraCelular";
 import { formatBR, parseISODate, todayISO } from "./lib/dates";
 import { ToastStack, useToasts } from "./components/Toast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -35,8 +38,10 @@ import { InvestigationDetail } from "./views/InvestigationDetail";
 import { IntakePublicView } from "./views/IntakePublicView";
 import { OrganogramasView } from "./views/OrganogramasView";
 
-const MapaView = lazy(() => import("./views/MapaView"));
-const OsintView = lazy(() => import("./views/OsintView").then((m) => ({ default: m.OsintView })));
+const carregaMapa = () => import("./views/MapaView");
+const carregaOsint = () => import("./views/OsintView");
+const MapaView = lazy(carregaMapa);
+const OsintView = lazy(() => carregaOsint().then((m) => ({ default: m.OsintView })));
 const FaceCompareView = lazy(() => import("./views/FaceCompareView").then((m) => ({ default: m.FaceCompareView })));
 
 const TITLES: Record<View, [string, string]> = {
@@ -97,6 +102,14 @@ function AuthenticatedApp() {
 
   const openStatus = (status: Status) => { setStatusFilter(status); setView("tarefas"); };
 
+  // Com a tela inicial pronta, baixa em segundo plano o código das telas pesadas (só código, nenhum dado de alvo).
+  const verMapa = data.canView("mapa"); const verOsint = data.canView("osint");
+  useEffect(() => {
+    if (data.loading || (navigator as any).connection?.saveData) return undefined;
+    const t = window.setTimeout(() => { if (verMapa) carregaMapa().catch(() => undefined); if (verOsint) carregaOsint().catch(() => undefined); }, 2500);
+    return () => window.clearTimeout(t);
+  }, [data.loading, verMapa, verOsint]);
+
   if (data.checkingSession) return <div className="grid min-h-screen place-items-center bg-pm-black text-pm-gold-light"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (!data.currentUser) return <><LoginView onLogin={data.login} /><ToastStack toasts={toasts} /></>;
   if (data.currentUser.mustChangePassword) {
@@ -137,6 +150,32 @@ function AuthenticatedApp() {
     if (!task) notify("Esta demanda não existe mais.", "info");
     else if (data.permissions.edit) openEdit(task);
   };
+  const abreDemanda = (task: Task) => { setOpenInvestigationId(""); setStatusFilter(task.status); setView("tarefas"); if (data.permissions.edit) openEdit(task); };
+  const abreLevantamento = (id: string) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0, behavior: "instant" }); };
+  const fechaLevantamento = () => { const id = openInvestigationId; cresce("[data-dossie]", `[data-levantamento="${id}"]`, () => setOpenInvestigationId("")); };
+
+  // Busca do menu do celular: olha só o que já está na tela deste usuário e respeita as abas liberadas para ele.
+  const busca = (texto: string): Achado[] => [
+    ...(canDemands ? data.tasks.filter((t) => matchesText([t.title, t.type, t.responsible, t.notes], texto)).sort((a, b) => Number(a.status === "Concluída") - Number(b.status === "Concluída")).slice(0, 3)
+      .map((t) => ({ id: t.id, titulo: t.title, tipo: `Demanda, ${t.status.toLowerCase()}, prazo ${formatBR(t.overdueDate)}`, icon: ListChecks, abrir: () => abreDemanda(t) })) : []),
+    ...(data.canView("alvos") ? data.authors.filter((a) => matchesText([a.name, a.alias, a.document], texto)).slice(0, 3)
+      .map((a) => ({ id: a.id, titulo: a.name, tipo: a.alias ? `Alvo, vulgo ${a.alias}` : "Alvo", icon: UserRound, abrir: () => { setOpenInvestigationId(""); setView("alvos"); setTargetFocus(a.id); } })) : []),
+    ...(data.canView("investigacoes") ? investigations.investigations.filter((i) => matchesText([i.code, i.title, i.area], texto)).slice(0, 3)
+      .map((i) => ({ id: i.id, titulo: i.title, tipo: `Levantamento ${i.code}`, icon: FolderLock, abrir: () => abreLevantamento(i.id) })) : []),
+  ];
+
+  // Segurar uma aba da barra do celular abre estes atalhos.
+  const atalhos = (v: View): Atalho[] => {
+    const edita = data.permissions.edit && canDemands;
+    const tela = (id: View, label: string, icon: any): Atalho[] => (allowed[id] && current !== id ? [{ label, icon, run: () => { setOpenInvestigationId(""); setView(id); } }] : []);
+    const nova: Atalho[] = edita ? [{ label: "Nova demanda", icon: Plus, run: () => openCreate(selectedDate) }] : [];
+    const filtro = (status: Status, label: string, icon: any): Atalho[] => { const n = data.tasks.filter((t) => t.status === status).length; return n ? [{ label: `${label} (${n})`, icon, run: () => { setOpenInvestigationId(""); openStatus(status); } }] : []; };
+    if (v === "painel") return [...nova, ...(edita ? [{ label: "Importar BO", icon: ScanText, run: () => setImportOpen(true) }, { label: "Audiência", icon: Gavel, run: () => setAudienciaOpen(true) }] : [])];
+    if (v === "tarefas") return [...filtro("Atrasada", "Atrasadas", AlertTriangle), ...filtro("Risco de prazo", "Risco de prazo", Clock), ...nova];
+    if (v === "alvos" || v === "faces") return [...tela("alvos", "Banco de alvos", FolderOpen), ...tela("faces", "Comparar faces", ScanFace), ...tela("rede", "Rede de vínculos", Network)];
+    if (v === "investigacoes" && data.permissions.edit) return [{ label: "Novo levantamento", icon: Plus, run: () => { setOpenInvestigationId(""); setView("investigacoes"); setNewInvestigationOpen(true); } }, ...tela("rede", "Rede de vínculos", Network)];
+    return [];
+  };
   const bell = (dark: boolean) => <NotificationBell api={notices} onOpen={openNotice} dark={dark} isAdmin={data.currentUser?.role === "Administrador"} />;
 
   const submitTask = async (values: any, file?: File | null) => {
@@ -151,10 +190,10 @@ function AuthenticatedApp() {
   return (
     <RolesProvider api={investigations} enabled={data.permissions.investigations}>
       <Layout view={current} setView={(next) => { setView(next); setOpenInvestigationId(""); }} data={data} onOpenTv={() => setTvOpen(true)} onImportBo={() => setImportOpen(true)}
-        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" && subtitle ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions} bell={bell}>
+        onChangePassword={() => setPasswordOpen(true)} onSecurity={() => setSecurityOpen(true)} title={openInvestigation ? "Dossiê" : title} subtitle={current === "painel" && subtitle ? `${subtitle} · hoje ${formatBR(data.today)}` : openInvestigation ? `${openInvestigation.code} · ${openInvestigation.classification}` : subtitle} actions={headerActions} bell={bell} busca={busca} atalhos={atalhos} onVoltar={openInvestigation ? fechaLevantamento : undefined}>
         {!data.loading && canDemands && <AudienciaBanner tasks={data.tasks} today={data.today} onOpen={(date) => { selectDate(date); setView("painel"); setOpenInvestigationId(""); }} />}
         {data.loading || !data.accessReady ? (
-          <div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando dados…</div>
+          <Esqueleto />
         ) : !firstAllowed ? (
           <EmptyState icon={FolderLock} title="Nenhuma aba liberada">Peça ao administrador para liberar o seu acesso.</EmptyState>
         ) : (
@@ -166,18 +205,18 @@ function AuthenticatedApp() {
             {current === "tarefas" && <TarefasView data={data} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onEdit={openEdit} onPostpone={setPostponing} />}
             {current === "workflow" && <WorkflowView data={data} onEdit={openEdit} />}
             {current === "investigacoes" && (openInvestigation
-              ? <InvestigationDetail key={openInvestigation.id} data={data} api={investigations} investigation={openInvestigation} onBack={() => setOpenInvestigationId("")} />
-              : <InvestigationsView data={data} api={investigations} onOpen={(inv) => { setOpenInvestigationId(inv.id); window.scrollTo({ top: 0 }); }} createOpen={newInvestigationOpen} setCreateOpen={setNewInvestigationOpen} />)}
+              ? <InvestigationDetail key={openInvestigation.id} data={data} api={investigations} investigation={openInvestigation} onBack={fechaLevantamento} />
+              : <InvestigationsView data={data} api={investigations} onOpen={(inv) => cresce(`[data-levantamento="${inv.id}"]`, "[data-dossie]", () => { setOpenInvestigationId(inv.id); window.scrollTo({ top: 0, behavior: "instant" }); })} createOpen={newInvestigationOpen} setCreateOpen={setNewInvestigationOpen} />)}
             {current === "mapa" && (
-              <Suspense fallback={<div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando o mapa…</div>}>
+              <Suspense fallback={<Esqueleto label="Carregando o mapa" />}>
                 <MapaView data={data} api={investigations} notify={notify} />
               </Suspense>
             )}
             {current === "rede" && <OrganogramasView data={data} api={data.permissions.investigations ? investigations : undefined}
               onOpenInTargets={(id) => { setTargetFocus(id); setView("alvos"); }}
               onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}
-            {current === "osint" && <Suspense fallback={<div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando…</div>}><OsintView /></Suspense>}
-            {current === "faces" && <Suspense fallback={<div className="flex items-center gap-3 py-20 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando…</div>}><FaceCompareView data={data} /></Suspense>}
+            {current === "osint" && <Suspense fallback={<Esqueleto label="Carregando" />}><OsintView /></Suspense>}
+            {current === "faces" && <Suspense fallback={<Esqueleto label="Carregando" />}><FaceCompareView data={data} /></Suspense>}
             {current === "dashboard" && <DashboardView data={data} />}
             {current === "alvos" && <TargetsView focusId={targetFocus} onFocusDone={() => setTargetFocus("")} notify={notify} data={data} api={data.permissions.investigations ? investigations : undefined} onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}
             {current === "usuarios" && <UsersView data={data} />}

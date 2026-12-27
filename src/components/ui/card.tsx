@@ -47,7 +47,7 @@ export function Collapsible({ icon: Icon, title, subtitle, badge, defaultOpen = 
         </button>
         {actions}
       </div>
-      {open && <div className="border-t border-pm-line p-5 pt-4 md:px-6">{children}</div>}
+      {open && <div className="anim-revela border-t border-pm-line p-5 pt-4 md:px-6">{children}</div>}
     </Card>
   );
 }

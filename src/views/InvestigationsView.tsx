@@ -29,7 +29,7 @@ export function InvestigationsView({ data, api, onOpen, createOpen, setCreateOpe
     const nTargets = api.targets.filter((t) => t.investigationId === inv.id).length;
     const nItems = api.items.filter((t) => t.investigationId === inv.id).length;
     return (
-      <button key={inv.id} type="button" onClick={() => onOpen(inv)} className="relative w-full overflow-hidden rounded-sm border border-pm-line bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-pm-gold">
+      <button key={inv.id} data-levantamento={inv.id} type="button" onClick={() => onOpen(inv)} className="relative w-full overflow-hidden rounded-sm border border-pm-line bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-pm-gold">
         <span className="absolute inset-x-0 top-0 h-1 bg-pm-gold" style={{ width: `${progress}%` }} />
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-black tracking-wider text-pm-gold-dark">{inv.code}</span>

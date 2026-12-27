@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, ChevronDown, Clock, Copy, Edit3, FileText, PauseCircle, Paperclip, RotateCcw, Trash2, Upload, UserRound, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Clock, MoreHorizontal, Copy, Edit3, FileText, PauseCircle, Paperclip, RotateCcw, Trash2, Upload, UserRound, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Badge, PriorityBadge, STATUS_COLOR, StatusBadge } from "./ui/badge";
 import { Attachment, Task, checklistProgress, formatBytes } from "../lib/domain";
@@ -30,11 +30,26 @@ export function TaskCard({ task, data, onEdit, onPostpone, defaultOpen = false }
   const files: Attachment[] = data.attachments.filter((file) => file.demandId === task.id);
   const progress = checklistProgress(task);
   const done = task.status === "Concluída";
+  const [mais, setMais] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  // Pulsa uma vez quando a demanda passa a concluída (não ao abrir a tela).
+  const antes = useRef(task.status);
+  const [pulsa, setPulsa] = useState(false);
+  useEffect(() => {
+    const virou = antes.current !== "Concluída" && task.status === "Concluída";
+    antes.current = task.status;
+    if (!virou) return undefined;
+    setPulsa(true);
+    const t = window.setTimeout(() => setPulsa(false), 700);
+    return () => window.clearTimeout(t);
+  }, [task.status]);
+  // O botão responde na hora; o banco confirma em seguida.
+  const concluir = async () => { setEnviando(true); try { await data.setTaskStatus(task, "Concluída"); } finally { setEnviando(false); } };
   const audiencia = parseAudiencia(task);
   const audDays = audiencia ? daysBetween(audiencia.date, data.today) : null;
 
   return (
-    <article className="relative overflow-hidden rounded-sm border border-pm-line bg-white shadow-panel">
+    <article className={`${pulsa ? "anim-pulsa" : ""} relative overflow-hidden rounded-sm border border-pm-line bg-white shadow-panel`}>
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: STATUS_COLOR[task.status] }} />
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-start gap-3 px-4 py-3 pl-5 text-left">
         <div className="min-w-0 flex-1">
@@ -62,7 +77,7 @@ export function TaskCard({ task, data, onEdit, onPostpone, defaultOpen = false }
       </button>
 
       {open && (
-        <div className="space-y-4 border-t border-pm-line bg-pm-cream/40 px-5 py-4">
+        <div className="anim-revela space-y-4 border-t border-pm-line bg-pm-cream/40 px-5 py-4">
           {notesForDisplay(task.notes) && <p className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-pm-ink">{notesForDisplay(task.notes)}</p>}
 
           <div className="grid gap-2 text-xs sm:grid-cols-4">
@@ -102,17 +117,22 @@ export function TaskCard({ task, data, onEdit, onPostpone, defaultOpen = false }
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 border-t border-pm-line pt-3">
+          <div className="flex flex-wrap gap-2 border-t border-pm-line pt-3 max-sm:[&>button]:min-h-12 max-sm:[&>button]:flex-1">
             {done
               ? <Button size="sm" onClick={() => data.setTaskStatus(task, "A fazer")}><RotateCcw />Reabrir</Button>
-              : <Button size="sm" variant="primary" onClick={() => data.setTaskStatus(task, "Concluída")}><Check />Concluir</Button>}
+              : <Button size="sm" variant="primary" className={`max-sm:basis-full ${enviando ? "!border-status-done !bg-status-done" : ""}`} disabled={enviando} onClick={concluir}><Check className={enviando ? "anim-troca" : ""} />{enviando ? "Concluída" : "Concluir"}</Button>}
             <Button size="sm" onClick={() => onEdit(task)}><Edit3 />Editar</Button>
             {!done && <Button size="sm" onClick={() => onPostpone(task)}><Clock />Postergar</Button>}
-            {!done && task.status !== "Paralisada" && <Button size="sm" onClick={() => data.setTaskStatus(task, "Paralisada")}><PauseCircle />Paralisar</Button>}
-            {task.status === "Paralisada" && <Button size="sm" onClick={() => data.setTaskStatus(task, "A fazer")}><RotateCcw />Retomar</Button>}
-            <Button size="sm" onClick={() => data.duplicateTask(task)}><Copy />Duplicar</Button>
-            {data.permissions.deleteDemand && <Button size="sm" variant="danger" onClick={() => data.deleteTask(task)}><Trash2 />Excluir</Button>}
+            <Button size="sm" variant="ghost" aria-expanded={mais} onClick={() => setMais((v) => !v)}><MoreHorizontal />{mais ? "Menos" : "Mais"}</Button>
           </div>
+          {mais && (
+            <div className="anim-revela !mt-2 flex flex-wrap gap-2 max-sm:[&>button]:min-h-12 max-sm:[&>button]:flex-1">
+              {!done && task.status !== "Paralisada" && <Button size="sm" onClick={() => data.setTaskStatus(task, "Paralisada")}><PauseCircle />Paralisar</Button>}
+              {task.status === "Paralisada" && <Button size="sm" onClick={() => data.setTaskStatus(task, "A fazer")}><RotateCcw />Retomar</Button>}
+              <Button size="sm" onClick={() => data.duplicateTask(task)}><Copy />Duplicar</Button>
+              {data.permissions.deleteDemand && <Button size="sm" variant="danger" onClick={() => data.deleteTask(task)}><Trash2 />Excluir</Button>}
+            </div>
+          )}
         </div>
       )}
     </article>

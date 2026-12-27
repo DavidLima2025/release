@@ -17,6 +17,7 @@ import { useIntake } from "../hooks/useIntake";
 import { ContextMenu, FolderModal, MenuItem, MoveModal } from "../components/TargetParts";
 import { TargetFichaModal } from "../components/TargetFichaModal";
 import { indexReds } from "../lib/companions";
+import { cresce } from "../lib/movimento";
 import { DuplicatesModal, MergeModal, MergePicker, findDuplicates } from "../components/MergeAuthors";
 
 const EMPTY_AUTHOR = { name: "", alias: "", motherName: "", fatherName: "", birthDate: "", document: "", address: "", neighborhood: "", city: "Belo Horizonte", crimes: "", categoryId: "", status: "Suspeito", riskLevel: "Médio", notes: "", extra: {} as Record<string, string> };
@@ -33,6 +34,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
   const [folderId, setFolderId] = useState("all");
   const [query, setQuery] = useState("");
   const [ficha, setFicha] = useState<Author | null>(null);
+  const abreFicha = (a: Author) => cresce(`[data-alvo="${a.id}"]`, "[data-janela]", () => setFicha(a));
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ kind: "card"; author: Author; at: { x: number; y: number } } | { kind: "folder"; folder: AuthorCategory; at: { x: number; y: number } } | null>(null);
@@ -134,7 +136,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
   const allVisibleSelected = visible.length > 0 && visible.every((a) => sel.has(a.id));
 
   const menuItems: MenuItem[] = menu?.kind === "card" ? [
-    { label: "Ver detalhes (ficha)", icon: Eye, onClick: () => setFicha(menu.author) },
+    { label: "Ver detalhes (ficha)", icon: Eye, onClick: () => abreFicha(menu.author) },
     { label: "Editar", icon: Edit3, onClick: () => openEdit(menu.author) },
     { label: "Mover para outra pasta", icon: FolderInput, onClick: () => setMoving([menu.author.id]) },
     { label: "Compartilhar no WhatsApp", icon: MessageCircle, onClick: () => setSharing(menu.author) },
@@ -244,12 +246,12 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
               const bos = bosByAuthor.get(author.id)?.bos || 0;
               const partners = bosByAuthor.get(author.id)?.partners.size || 0;
               return (
-                <div key={author.id} role="button" tabIndex={0} draggable
+                <div key={author.id} data-alvo={author.id} role="button" tabIndex={0} draggable
                   onDragStart={(e) => { const ids = checked ? [...sel] : [author.id]; e.dataTransfer.setData("text/x-alvos", ids.join(",")); e.dataTransfer.effectAllowed = "move"; }}
                   onClick={(e) => (sel.size ? toggleSel(author.id) : cardClick(e, author))}
                   onContextMenu={(e) => openCardMenu(e, author)}
-                  onDoubleClick={() => { window.clearTimeout(clickTimer.current); setMenu(null); if (!sel.size) setFicha(author); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") setFicha(author); }}
+                  onDoubleClick={() => { window.clearTimeout(clickTimer.current); setMenu(null); if (!sel.size) abreFicha(author); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") abreFicha(author); }}
                   className={`group relative flex cursor-pointer select-none flex-col overflow-hidden rounded-sm border bg-white text-left transition hover:border-pm-gold hover:shadow-panel ${checked ? "border-pm-gold ring-2 ring-pm-gold" : menuOpen ? "border-pm-black" : "border-pm-line"}`}>
                   <div className="relative aspect-[4/5] overflow-hidden bg-pm-sand">
                     {cover ? <img src={data.getIntelFileUrl(cover.filePath)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}

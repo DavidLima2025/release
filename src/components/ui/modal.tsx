@@ -42,7 +42,7 @@ export function Modal({ open, onClose, title, eyebrow, size = "lg", actions, foo
   // Direto no body: dentro da tela, a barra do topo e a do rodapé ficariam por cima da janela no celular.
   return createPortal(
     <div className="anim-fade fixed inset-0 z-[80] flex items-end justify-center bg-pm-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
-      <div role="dialog" aria-modal="true" className={`anim-pop flex max-h-[94dvh] w-full ${widths[size]} flex-col overflow-hidden rounded-t-md bg-pm-cream shadow-2xl sm:rounded-sm`}>
+      <div data-janela role="dialog" aria-modal="true" className={`anim-pop flex max-h-[94dvh] w-full ${widths[size]} flex-col overflow-hidden rounded-t-md bg-pm-cream shadow-2xl sm:rounded-sm`}>
         <div className="relative flex items-start justify-between gap-3 bg-pm-black px-5 py-4 text-white">
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-pm-gold" />
           <div className="min-w-0">
@@ -55,7 +55,7 @@ export function Modal({ open, onClose, title, eyebrow, size = "lg", actions, foo
           </div>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-pm-line bg-white/60 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 max-sm:[&>button]:flex-1">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-pm-line bg-white/60 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 max-sm:[&>button]:min-h-[52px] max-sm:[&>button]:flex-1">{footer}</div>}
       </div>
     </div>,
     document.body,
