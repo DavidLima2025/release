@@ -120,7 +120,7 @@ function Consultar({ author, data, onDone }: { author: Author; data: AppData; on
     try {
       const { entrou, conferir } = await guardarNovosDoAlvo(data, author.id);
       const resto = conferir ? ` ${conferir === 1 ? "Há 1 processo em que só o nome confere" : `Há ${conferir} processos em que só o nome confere`}: veja em Osint, Processos.` : "";
-      fim(entrou ? `${entrou === 1 ? "1 processo com novidade entrou" : `${entrou} processos com novidade entraram`} na ficha. O resumo aparece em até 1 minuto.${resto}` : `Nada novo para este alvo.${resto}`);
+      fim(entrou ? `${entrou === 1 ? "1 processo com novidade entrou" : `${entrou} processos com novidade entraram`} na ficha. O resumo aparece em até 1 minuto.${resto}` : `O diário não trouxe nada novo. Confira no PJe, que é mais completo.${resto}`);
       for (let i = 0; entrou && i < 5; i += 1) { await espera(18000); if (!vivo.current) return undefined; onDone(); }
     } catch (e) { console.error(e); fim("A consulta terminou, mas não foi possível pôr na ficha. Abra Osint, Processos."); }
     return undefined;
@@ -143,9 +143,10 @@ function OndeConsultar({ author }: { author: Author }) {
   }
   return (
     <div className="rounded-sm border border-pm-line bg-pm-cream/60 p-3">
-      <p className="text-sm font-bold">Está preso hoje?</p>
-      <p className="text-xs text-pm-muted">O diário mostra a ordem de soltura, não a saída da unidade. Confirme nos sistemas oficiais.</p>
+      <p className="text-sm font-bold">Conferir nos sistemas oficiais</p>
+      <p className="text-xs text-pm-muted">O PJe lista todos os processos públicos. SIGPRI e BNMP dizem se está preso hoje: o diário mostra a ordem de soltura, não a saída da unidade.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
+        <Button size="sm" variant="outline" onClick={() => abrir("https://pje-consulta-publica.tjmg.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole no campo CPF: assim não vem homônimo." : "Nome copiado. Cole em Nome da Parte; pode vir homônimo.")}><ExternalLink />Processos (PJe)</Button>
         <Button size="sm" variant="outline" onClick={() => abrir("http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/", rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}><ExternalLink />Unidade prisional (SIGPRI)</Button>
         <Button size="sm" variant="outline" onClick={() => abrir("https://portalbnmp.cnj.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}><ExternalLink />Mandados (BNMP)</Button>
       </div>
@@ -201,7 +202,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
       {falhou ? <p className="text-sm">Não foi possível carregar. <button type="button" className="font-bold underline" onClick={load}>Tentar de novo</button></p>
         : !rs ? <p className="text-sm text-pm-muted">Carregando…</p>
         : <div className="space-y-2">
-          {!lista.length && <p className="text-sm text-pm-muted">Nenhuma condenação, absolvição ou prisão nas decisões publicadas.</p>}
+          {!lista.length && <p className="text-sm text-pm-muted">O diário não publicou decisão deste alvo. <b className="text-pm-ink">Isso não quer dizer que ele não tenha processo:</b> réu atendido pela Defensoria ou citado só pelas iniciais não aparece. Confira no PJe.</p>}
           {lista.map((r) => { const meus = pdfs.filter((p) => numeroDe(p) === r.process_number); return (
             <div key={r.id} className={`flex items-start gap-1 rounded-sm border p-3 ${r.outcome === "condenado" ? "border-pm-black" : "border-pm-line"}`}>
               <div className="min-w-0 flex-1">
