@@ -5,7 +5,8 @@ import { embedReportFonts } from "./fonts";
 
 export type ProcessoInput = {
   logo?: ReportImage; target: string; number: string; tribunal: string; className: string; organ: string; parties: string[]; check: string[];
-  publications: { date: string; type: string; organ: string; body: string; link: string }[];
+  signals: string[];
+  publications: { date: string; type: string; decision: boolean; missing: boolean; organ: string; body: string; link: string }[];
   generatedBy: string; generatedAt: string;
 };
 const W = 595.28; const H = 841.89; const M = 48; const CW = W - 2 * M;
@@ -55,9 +56,17 @@ export async function renderProcesso(input: ProcessoInput): Promise<Uint8Array> 
   ensure(aviso.length * 13 + 14); page.drawRectangle({ x: M, y: y - aviso.length * 13 - 2, width: CW, height: aviso.length * 13 + 12, color: CREAM });
   aviso.forEach((l) => { text(l, M + 10, y - 3, 9.5); y -= 13; }); y -= 26;
 
+  const decs = input.publications.filter((p) => p.decision);
+  if (decs.length) {
+    ensure(60 + decs.length * 16); text("Decisões neste processo", M, y, 12.5, bold, BLACK); y -= 19;
+    for (const d of decs) { ensure(16); page.drawRectangle({ x: M, y: y - 1, width: 6, height: 8, color: GOLD }); text(`${d.date}  ${d.type}${d.missing ? "  (o diário só avisou; falta baixar o documento)" : ""}`, M + 14, y, 10.5, d.missing ? regular : bold); y -= 16; }
+    if (input.signals.length) { y -= 2; para(`O texto cita ${input.signals.join(", ")}. Leia para saber o que foi decidido e sobre quem.`, 10, bold, RED); }
+    y -= 16;
+  }
   for (const p of input.publications) {
     ensure(80);
-    page.drawRectangle({ x: M, y: y - 3, width: 3, height: 14, color: GOLD }); text(`${p.date}  ${p.type}`, M + 10, y, 12.5, bold, BLACK); y -= 14;
+    if (p.decision) { page.drawRectangle({ x: M, y: y - 8, width: CW, height: 24, color: BLACK }); text(`${p.type.toUpperCase()}  ${p.date}`, M + 10, y, 12, bold, WHITE); y -= 22; } else {
+    page.drawRectangle({ x: M, y: y - 3, width: 3, height: 14, color: GOLD }); text(`${p.date}  ${p.type}`, M + 10, y, 12.5, bold, BLACK); y -= 14; }
     if (p.organ) para(p.organ, 9, regular, MUTED, M + 10, CW - 10);
     page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.6, color: LINE }); y -= 14;
     for (const t of (p.body || "Sem texto na publicação.").split("\n")) { if (!t.trim()) { y -= 5; continue; } para(t, 10.5); y -= 3; }
