@@ -1,3 +1,4 @@
+import { Foto } from "./Foto";
 import { Suspense, lazy, useState } from "react";
 import { reportsAsItems } from "../lib/reportItems";
 
@@ -123,8 +124,8 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
     <Modal open={Boolean(author)} onClose={onClose} size="xl" eyebrow={`Ficha do alvo · ${folder}`} title={a.name}>
       <div className="space-y-5">
         <div className="grid gap-5 md:grid-cols-[200px_1fr]">
-          <div className="aspect-[3/4] overflow-hidden rounded-sm bg-pm-black max-md:mx-auto max-md:w-44">
-            {photos[0] ? <img src={data.getIntelFileUrl(photos[0].filePath)} alt={a.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center"><UserRound className="h-16 w-16 text-white/30" /></div>}
+          <div className="relative aspect-[3/4] overflow-hidden rounded-sm bg-pm-black max-md:mx-auto max-md:w-44">
+            {photos[0] ? <Foto key={photos[0].id} photo={photos[0]} data={data} alt={a.name} full eager /> : <div className="grid h-full place-items-center"><UserRound className="h-16 w-16 text-white/30" /></div>}
           </div>
           <div className="space-y-3">
             <div>
@@ -205,8 +206,8 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
                 const ph = data.authorPhotos.find((p) => p.authorId === c.author.id);
                 return (
                   <button key={c.author.id} type="button" onClick={() => onOpenAuthor?.(c.author)} className="flex gap-2.5 rounded-sm border border-pm-line p-2 text-left hover:border-pm-gold">
-                    <div className="grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">
-                      {ph ? <img src={data.getThumbUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-6 w-6 text-pm-muted" />}
+                    <div className="relative grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">
+                      {ph ? <Foto key={ph.id} photo={ph} data={data} /> : <UserRound className="h-6 w-6 text-pm-muted" />}
                     </div>
                     <div className="min-w-0 flex-1 text-xs">
                       <p className="truncate text-sm font-black uppercase">{c.author.name}</p>
@@ -257,7 +258,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {photos.map((p, i) => (
                 <div key={p.id} className={`group relative aspect-[3/4] overflow-hidden rounded-sm bg-pm-sand ${i === 0 ? "ring-2 ring-pm-gold" : ""}`}>
-                  <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" title="Abrir a foto"><img src={data.getIntelFileUrl(p.filePath)} alt={p.fileName} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" /></a>
+                  <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" title="Abrir a foto"><Foto key={p.id} photo={p} data={data} alt={p.fileName} className="group-hover:scale-105" /></a>
                   {i === 0 && photos.length > 1 && <span className="absolute left-1 top-1 rounded-sm bg-pm-gold px-1.5 py-0.5 text-[10px] font-black uppercase text-pm-black">Capa</span>}
                   <div className="absolute inset-x-0 bottom-0 flex gap-1 bg-pm-black/75 p-1 opacity-100 sm:opacity-0 sm:transition sm:group-hover:opacity-100">
                     {i !== 0 && <button type="button" onClick={() => data.setCoverPhoto(p)} className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm bg-pm-gold px-1 py-1 text-[9px] font-black uppercase text-pm-black hover:bg-pm-gold-light" title="Usar esta foto como capa do alvo"><Star className="h-3 w-3" />Tornar capa</button>}
@@ -314,7 +315,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {list.map((p) => (
                     <figure key={p.id} className="group relative">
-                      <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-sm bg-pm-sand"><img src={data.getIntelFileUrl(p.filePath)} alt={p.description || p.fileName} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" /></a>
+                      <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded-sm bg-pm-sand"><Foto key={p.id} photo={p} data={data} alt={p.description || p.fileName} className="group-hover:scale-105" /></a>
                       <button type="button" onClick={() => { if (window.confirm("Excluir esta foto?")) data.deleteAuthorPhoto(p); }} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-sm bg-pm-black/70 text-white opacity-100 hover:bg-status-late sm:opacity-0 sm:group-hover:opacity-100" aria-label="Excluir foto"><Trash2 className="h-3 w-3" /></button>
                       <figcaption className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-pm-muted">{p.description || formatDateTimeBR(p.createdAt)}</figcaption>
                     </figure>

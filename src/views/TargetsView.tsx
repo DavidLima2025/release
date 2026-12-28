@@ -18,7 +18,7 @@ import { ContextMenu, FolderModal, MenuItem, MoveModal } from "../components/Tar
 import { TargetFichaModal } from "../components/TargetFichaModal";
 import { indexReds } from "../lib/companions";
 import { cresce } from "../lib/movimento";
-import { makeThumb, wantsThumb } from "../lib/thumbs";
+import { Foto } from "../components/Foto";
 import { DuplicatesModal, MergeModal, MergePicker, findDuplicates } from "../components/MergeAuthors";
 
 const STEP = 48;
@@ -259,9 +259,8 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
           {!folders.length && <EmptyState icon={FolderOpen} title="Crie a primeira pasta">As pastas organizam os alvos por modalidade criminal.</EmptyState>}
           {folders.length > 0 && visible.length === 0 && <EmptyState icon={UserRound} title="Nenhum card nesta pasta" />}
           <div className={`grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 ${firstLoad ? "anim-stagger" : ""}`}>
-            {visible.slice(0, shown).map((author) => {
+            {visible.slice(0, shown).map((author, i) => {
               const cover = covers.get(author.id);
-              const needsThumb = Boolean(cover && wantsThumb(cover) && !data.hasThumb(cover.filePath));
               const checked = sel.has(author.id);
               const menuOpen = menu?.kind === "card" && menu.author.id === author.id;
               const bos = bosByAuthor.get(author.id)?.bos || 0;
@@ -275,8 +274,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
                   onKeyDown={(e) => { if (e.key === "Enter") abreFicha(author); }}
                   className={`group relative flex cursor-pointer select-none flex-col overflow-hidden rounded-sm border bg-white text-left transition hover:border-pm-gold hover:shadow-panel ${checked ? "border-pm-gold ring-2 ring-pm-gold" : menuOpen ? "border-pm-black" : "border-pm-line"}`}>
                   <div className="relative aspect-[4/5] overflow-hidden bg-pm-sand">
-                    {cover ? <img key={needsThumb ? "original" : "leve"} src={data.getThumbUrl(cover.filePath) || undefined} alt="" loading="lazy" decoding="async" draggable={false}
-                      {...(needsThumb ? { crossOrigin: "anonymous" as const, onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => makeThumb(cover.filePath, e.currentTarget) } : {})} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
+                    {cover ? <Foto key={cover.id} photo={cover} data={data} eager={i < 8} className="group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
                     <button type="button" aria-label={checked ? "Desmarcar" : "Selecionar"} onClick={(e) => { e.stopPropagation(); toggleSel(author.id); }}
                       className={`${sel.size ? "" : "pm-mouse-only"} absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 transition ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white/80 bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
                       <Check className="h-3.5 w-3.5" />
