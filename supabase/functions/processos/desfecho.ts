@@ -1,5 +1,29 @@
 // Lê o texto da publicação e aponta condenação, absolvição e afins. Usado pelo servidor (avisos) e pelo site (tela).
 const plano = (s: string) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Texto pronto para ler: minúsculo, sem acento, na mesma posição do original e com a jurisprudência citada apagada (é caso de outra pessoa). */
+export function preparar(texto: string) {
+  const o = (texto || "").normalize("NFC"); const t0 = plano(o); let t = t0.length === o.length ? t0 : o.toLowerCase();
+  let fim = 0;
+  // Citação de julgado termina entre parênteses com o tribunal/relator; começa no "neste sentido", "ementa:" etc. que vem antes.
+  for (const m of t.matchAll(/\((?:tj[a-z]{2}|trf|stf|stj|are|re|hc|rhc|resp|aresp|agrg|apelacao|habeas)\b[^)]{0,60}(?:\([^)]*\)[^)]{0,40}){0,3}[^)]{0,420}\)/g)) {
+    if (!/rel(?:ator|atora|\.)|julg|dje|sumula|turma|camara/.test(m[0])) continue;
+    const trecho = t.slice(fim, m.index!);
+    const ini = trecho.search(/ementa\s*:|colacionad|in verbis|seguintes? (?:julgado|aresto|precedente)|(?:nesse|neste|no mesmo) sentido|trago a colacao|jurisprudencia|penal\. processo penal|habeas corpus\s*[-–.]/);
+    const de = ini >= 0 ? fim + ini : Math.max(fim, m.index! - 60); const ate = m.index! + m[0].length;
+    t = t.slice(0, de) + "~".repeat(ate - de) + t.slice(ate); fim = ate;
+  }
+  return { o, t };
+}
+/** Mais de um réu no texto: só vale o que está ligado ao nome do alvo. */
+const variosReus = (t: string) => /\be outros\b|\b(?:autuad|flagrantead|acusad|denunciad|investigad|sentenciad|conduzid)[oa]s\b|\breus\b/.test(t);
+/** O nome (inteiro, ou primeiro e último) aparece no trecho? */
+function citaNome(nome: string, trecho: string) {
+  const p = plano(nome).replace(/[^a-z ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !/^(de|da|do|das|dos)$/.test(w));
+  if (p.length < 2) return false;
+  const liga = "(?:\\s+(?:de|da|do|das|dos|e))*\\s+";
+  return new RegExp(`\\b${p.join(liga)}\\b|\\b${p[0]}${liga}${p[1]}\\b|\\b${p[0]}${liga}${p[p.length - 1]}\\b`).test(trecho);
+}
 export type TipoDesfecho = "condenacao" | "absolvicao" | "rejeicao" | "punibilidade" | "arquivamento";
 export const TIPO_NOME: Record<TipoDesfecho, string> = { condenacao: "Condenação", absolvicao: "Absolvição", rejeicao: "Denúncia rejeitada", punibilidade: "Punibilidade extinta", arquivamento: "Inquérito arquivado" };
 export type Indicio = { tipo: TipoDesfecho; trecho: string; crime: string; pena: string; data: string; final: "sim" | "nao" | "nao_sei"; perto: boolean };
@@ -9,54 +33,57 @@ const MES: Record<string, string> = { janeiro: "01", fevereiro: "02", marco: "03
 
 /** Procura sinal de condenação CRIMINAL. Ignora pedido da acusação, condenação em custas e trechos genéricos. */
 function condenacao(nome: string, classe: string, texto: string): Indicio | null {
-  const o = (texto || "").normalize("NFC"); const t0 = plano(o);
-  const t = t0.length === o.length ? t0 : o.toLowerCase(); // mantém as posições iguais às do original
+  const { o, t } = preparar(texto); const varios = variosReus(t);
   const c = plano(classe);
   if (!CRIMINAL.test(c) && !PENAL_TXT.test(t)) return null;
   let at = -1;
   for (const m of t.matchAll(/\b(condenad[oa]s?|condenando|condeno|condenou|sentenciad[oa] (?:a|como)|sentenca condenatoria,? (?:datada|proferida|de \d)|reeducand[oa]|guia de (?:execucao|recolhimento))\b/g)) {
     const i = m.index!; const antes = t.slice(Math.max(0, i - 60), i); const depois = t.slice(i, i + 420);
-    if (/(se|caso|eventual\w*|vier\w* a ser|seja\w*|venha\w* a ser|deixo de|nao foi|sem ter sido|possam? vir a ser) $|requer\w*[^.]{0,50}$|pedido de $/.test(antes)) continue;
+    if (/(se|caso|eventual\w*|vier\w* a ser|seja\w*|venha\w* a ser|deixo de|nao foi|sem ter sido|tiver\w* sido|houver\w* sido|possam? vir a ser) $|requer\w*[^.]{0,50}$|pedido de $/.test(antes)) continue;
     if (/^conden\w+[^.]{0,60}(custas|honorarios|ao pagamento|litigancia|indeniz|danos)/.test(depois) && !/reclusao|detencao/.test(depois.slice(0, 250))) continue;
-    if (/^(reeducand|guia de)/.test(m[0]) || PENAL_TXT.test(depois) || /incurs|pratica d/.test(depois)) { at = i; break; }
+    if (/^(reeducand|guia de)/.test(m[0]) || PENAL_TXT.test(depois) || /incurs|pratica d/.test(depois)) {
+      if (varios && !citaNome(nome, t.slice(Math.max(0, i - 260), i + 420))) continue; // outro réu
+      at = i; break;
+    }
   }
   if (at < 0) {
     if (!/execucao penal|execucao da pena/.test(c)) return null;
     at = 0; // execução penal: normalmente já há condenação
   }
-  const janela = o.slice(at, at + 520); const jp = t.slice(at, at + 520);
+  const janela = o.slice(at, at + 520);
   const crime = janela.match(/art(?:igo|\.)?s?\.?\s*\d{1,3}[^;]{0,110}?(?:c[óo]digo\s+penal|\bCP\b|lei\s*(?:n[ºo°.]*\s*)?\d[\d./]*\d)/i)?.[0] || "";
   const pena = janela.match(/\d{1,2}\s*(?:\([^)]{2,25}\)\s*)?(?:anos?|m[eê]s(?:es)?)\b[^;.]{0,130}?(?:reclus[ãa]o|deten[çc][ãa]o)/i)?.[0] || "";
   const perto = t.slice(Math.max(0, at - 160), at + 320);
   const d1 = perto.match(/(\d{2})\/(\d{2})\/(\d{4})/); const d2 = perto.match(/(\d{1,2})[ºo]? de ([a-z]+) de (\d{4})/);
   const data = d1 ? `${d1[3]}-${d1[2]}-${d1[1]}` : d2 && MES[d2[2]] ? `${d2[3]}-${MES[d2[2]]}-${d2[1].padStart(2, "0")}` : "";
   const final: Indicio["final"] = /transitou em julgado|transitad[oa] em julgado|certidao de transito em julgado|transito em julgado (?:em|ocorrido|para (?:a defesa|as partes|o mp))/.test(t) ? "sim" : "nao_sei";
-  const chave = plano(nome).trim();
   const ini = Math.max(0, at - 120);
   return { tipo: "condenacao", trecho: `${ini ? "…" : ""}${o.slice(ini, at + 330).replace(/\s+/g, " ").trim()}${o.length > at + 330 ? "…" : ""}`, crime: crime.replace(/\s+/g, " "), pena: pena.replace(/\s+/g, " "), data, final,
-    perto: chave.length > 5 && t.slice(Math.max(0, at - 600), at + 420).replace(/\s+/g, " ").includes(chave) && !!jp };
+    perto: citaNome(nome, t.slice(Math.max(0, at - 260), at + 420)) };
 }
 
 const OUTROS: [TipoDesfecho, RegExp][] = [
   ["absolvicao", /\babsolv(?:o|endo|ido|ida|idos|idas|eu|eram)\b|\bjulg\w+ (?:totalmente )?improcedentes?[^.;]{0,60}(?:denuncia|pretensao punitiva|acusatori)/g],
-  ["rejeicao", /\brejei(?:to|tou|tada|tando|cao)\b[^.;]{0,14}\bdenuncia\b/g],
-  ["punibilidade", /\b(?:declar\w+|julg\w+|reconhe\w+)[^.;]{0,45}\bextint\w*[^.;]{0,25}punibilidade|\bextincao da punibilidade|\bextinta a punibilidade/g],
-  ["arquivamento", /\b(?:determino|homologo|defiro|acolho|promovo|promocao de|ordeno)[^.;]{0,50}\barquivamento\b[^.;]{0,40}(?:inquerito|pecas|procedimento investigat|termo circunstanciado)|\bpromocao de arquivamento/g],
+  ["rejeicao", /\brejeit(?:o|ou|ada|ando)\b[^.;]{0,14}\bdenuncia\b|\bdenuncia (?:foi |restou )?rejeitada\b|\b(?:considerando|diante d|em razao d|ante|decisao d)[ae]? ?(?:a |e )?rejeicao da denuncia\b/g],
+  ["punibilidade", /\b(?:declar(?:o|ou|ada|ado|ando)|julg(?:o|ou|ada|ado|ando)|reconhec(?:o|eu|ida|ido)|decret(?:o|ou|ada))\b[^.;]{0,45}\bextint\w*[^.;]{0,25}punibilidade|\b(?:declararam|julgaram)[^.;]{0,30}extint\w*[^.;]{0,25}punibilidade|\bextinta a punibilidade/g],
+  ["arquivamento", /\b(?:determino|homologo|defiro|acolho|promovo|ordeno)\b[^.;]{0,50}\barquivamento\b[^.;]{0,40}(?:inquerito|pecas|procedimento investigat|termo circunstanciado)|\bhomologo[^.;]{0,30}promocao de arquivamento/g],
 ];
 /** Pedido de parte, hipótese ou negativa: não é decisão. */
-const NAO_E = /(?:\brequer\w*|pleite\w*|\bpede\w*|\bpugn\w*|busca\w*|pedido d[ea]|fins d[ea]|tese d[ea]|postul\w*|alega\w*|sustent\w*|em caso d[ea]|hipoteses? d[ea]|causas? d[ea]|\bou)[^.;]{0,50}$|\bnao (?:ha|houve|foi|e caso de|se trata de)[^.;]{0,25}$/;
+const NAO_E = /\bse (?:o |a |os |as )?(?:\w+ )?(?:for|forem|fosse) $|(?:\brequer\w*|pleite\w*|\bpede\w*|\bpugn\w*|busca\w*|pedido d[ea]|fins d[ea]|tese d[ea]|postul\w*|alega\w*|sustent\w*|em caso d[ea]|hipoteses? d[ea]|causas? d[ea]|\bou)[^.;]{0,50}$|\bnao (?:ha|houve|foi|e caso de|se trata de)[^.;]{0,25}$/;
 
 function outro(nome: string, classe: string, texto: string, tipo: TipoDesfecho, re: RegExp): Indicio | null {
-  const o = (texto || "").normalize("NFC"); const t0 = plano(o); const t = t0.length === o.length ? t0 : o.toLowerCase();
+  const { o, t } = preparar(texto); const varios = variosReus(t);
   if (!CRIMINAL.test(plano(classe)) && !PENAL_TXT.test(t)) return null;
   for (const m of t.matchAll(re)) {
     const at = m.index!;
     if (NAO_E.test(t.slice(Math.max(0, at - 80), at))) continue;
-    const ini = Math.max(0, at - 140); const chave = plano(nome).trim();
+    const perto = citaNome(nome, t.slice(Math.max(0, at - 260), at + 420));
+    if (varios && !perto && tipo !== "rejeicao" && tipo !== "arquivamento") continue; // outro réu
+    const ini = Math.max(0, at - 140);
     const crime = o.slice(Math.max(0, at - 200), at + 400).match(/art(?:igo|\.)?s?\.?\s*\d{1,3}[^;]{0,80}?(?:c[óo]digo\s+penal|\bCP\b|lei\s*(?:n[ºo°.]*\s*)?\d[\d./]*\d)/i)?.[0] || "";
     return { tipo, trecho: `${ini ? "…" : ""}${o.slice(ini, at + 300).replace(/\s+/g, " ").trim()}${o.length > at + 300 ? "…" : ""}`, crime: tipo === "absolvicao" ? crime.replace(/\s+/g, " ") : "", pena: "", data: "",
       final: /transitou em julgado|transitad[oa] em julgado|e o transito em julgado da/.test(t) ? "sim" : "nao_sei",
-      perto: chave.length > 5 && t.slice(Math.max(0, at - 600), at + 420).replace(/\s+/g, " ").includes(chave) };
+      perto };
   }
   return null;
 }
@@ -68,9 +95,9 @@ export function desfechosEm(nome: string, classe: string, texto: string): Indici
 // ---------- Prisão, soltura e medidas ----------
 export type TipoPrisao = "preventiva" | "solto" | "tornozeleira" | "retirada" | "domiciliar" | "descumpriu";
 export const PRISAO_NOME: Record<TipoPrisao, string> = { preventiva: "Prisão preventiva", solto: "Soltura", tornozeleira: "Tornozeleira eletrônica", retirada: "Fim da tornozeleira", domiciliar: "Prisão domiciliar", descumpriu: "Descumprimento de medida" };
-export type EventoPrisao = { tipo: TipoPrisao; trecho: string; data: string; custodia: boolean; perto: boolean };
+export type EventoPrisao = { tipo: TipoPrisao; trecho: string; data: string; custodia: boolean; perto: boolean; historico: boolean };
 const PRISOES: [TipoPrisao, RegExp][] = [
-  ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o|ou|ada|ando)\b[^.;]{0,30}\bprisao preventiva|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|custodia|preventiva)\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
+  ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o(?! de)|ou|ada|ando)\b[^.;]{0,30}\b(?:prisao preventiva|prisoes preventivas)|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|prisoes|custodia|preventivas?)\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
   ["solto", /\bconced(?:o|eu|ida|endo)\b[^.;]{0,30}\bliberdade provisoria|\bexpe\w+[^.;]{0,40}\balvara de soltura|\balvara de soltura (?:ja |clausulado |devidamente )?(?:foi|expedido|cumprido)|\brevog(?:o|ou|ada|ando)\b[^.;]{0,25}\b(?:prisao|custodia)\b|\brelax(?:o|ou|ada|ando)\b[^.;]{0,20}\b(?:prisao|flagrante)\b|\b(?:posto|colocad[oa]) em liberdade\b/g],
   ["retirada", /\b(?:expirad\w+|revog(?:o|ou|ada)|retirada|dispens(?:o|ou|ada)|cessad\w+)\b[^.;]{0,60}(?:monitora(?:cao|mento) eletronic|tornozeleira)/g],
   ["descumpriu", /\bdescumpr\w+[^.;]{0,70}(?:monitora(?:cao|mento)|tornozeleira|medidas? cautelar|medida protetiva)|\bincidentes? informad\w+[^.;]{0,80}monitoramento/g],
@@ -79,23 +106,49 @@ const PRISOES: [TipoPrisao, RegExp][] = [
 ];
 const PEDIDO = /(?:\brequer\w*|pleite\w*|\bpede\w*|\bpedi(?:u|ram)\b|\bpugn\w*|postul\w*|pedido d[ea]|opin\w*|represent\w* pel|sob pena d[ea]|parecer|subsidiariamente|\bcaso\b|\bse for\b|\bpara que seja\b|\bindefir\w*|\bindeferi\w*|\bnega\w*)[^.;]{0,70}$|\bnao (?:foi|ha|houve|se)[^.;]{0,20}$/;
 
-/** Prisão, soltura e tornozeleira citadas na publicação. Vale para a data do texto: a situação pode ter mudado depois. */
+/** Quem fala é o juiz, agora ("converto", "imponho"), e não o relato do que já houve. */
+const DECIDE = /^(?:converto|decreto|mantenho|concedo|revogo|relaxo|imponho|fixo|aplico|determino|substituo|dispenso|expeca)/;
+const PASSADO = /(?:beneficiad\w+|oportunidade em que|anteriormente|em outr[oa]|registros? anterior|utilizava|\bja (?:foi|havia|teve)|quando foi pres|ostenta|passagen\w*)[^.;]{0,260}$/;
+const EXPOSTO = /(?:ante|diante|pelo|em face|a vista|face|por todo) (?:do |ao |de todo |d[oe] )?(?:o )?(?:exposto|acima)|iss?o posto|isto posto|posto iss?o|com ess?as consideracoes|por tais (?:razoes|fundamentos)|assim sendo/g;
+
+/**
+ * Prisão, soltura e tornozeleira DECIDIDAS na publicação. Lê a parte final (o "diante do exposto") e as ordens do juiz;
+ * ignora jurisprudência, pedido, histórico e o que é de outro réu. Fato anterior só entra com data, marcado como histórico.
+ */
 export function prisoesEm(nome: string, classe: string, orgao: string, texto: string): EventoPrisao[] {
-  const o = (texto || "").normalize("NFC"); const t0 = plano(o); const t = t0.length === o.length ? t0 : o.toLowerCase();
-  if (!CRIMINAL.test(plano(classe)) && !/prisao|flagrante/.test(t)) return [];
-  if (/alimentos|execucao de alimentos/.test(plano(classe))) return [];
-  const chave = plano(nome).trim(); const out: EventoPrisao[] = []; const orgCust = /custodia/.test(plano(orgao));
+  const { o, t } = preparar(texto);
+  if (!CRIMINAL.test(plano(classe)) && !/flagrante|codigo de processo penal|\bcpp\b/.test(t)) return [];
+  if (/alimentos/.test(plano(classe))) return [];
+  const varios = variosReus(t); const orgCust = /custodia/.test(plano(orgao));
+  // Última parte decisória que fala de prisão.
+  const marcas = [...t.matchAll(EXPOSTO)].map((m) => m.index!);
+  const fala = (x: string) => PRISOES.some(([, re]) => new RegExp(re.source).test(x));
+  const disp = [...marcas].reverse().find((i) => fala(t.slice(i, i + 3500))) ?? -1;
+  const out: EventoPrisao[] = [];
   for (const [tipo, re] of PRISOES) {
-    if (tipo === "tornozeleira" && out.some((e) => e.tipo === "retirada")) continue;
+    let melhor: { ev: EventoPrisao; peso: number } | null = null;
     for (const m of t.matchAll(re)) {
-      const at = m.index!; const fim = at + m[0].length;
-      if (PEDIDO.test(t.slice(Math.max(0, at - 90), at))) continue;
-      const ini = Math.max(0, at - 90); const volta = t.slice(Math.max(0, at - 220), fim + 160);
+      const at = m.index!; const fim = at + m[0].length; const antes = t.slice(Math.max(0, at - 280), at);
+      if (PEDIDO.test(antes.slice(-90))) continue;
+      if (tipo === "descumpriu" && (/\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
+      const decide = DECIDE.test(m[0]); const noFim = disp >= 0 && at >= disp && at < disp + 3500;
       const d = t.slice(fim, fim + 60).match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
-      out.push({ tipo, trecho: `${ini ? "…" : ""}${o.slice(ini, Math.min(o.length, Math.max(fim, at + 60) + 130)).replace(/\s+/g, " ").trim()}${o.length > Math.max(fim, at + 60) + 130 ? "…" : ""}`, data: d ? `${d[3]}-${d[2]}-${d[1]}` : "",
-        custodia: orgCust || /audiencias? de custodia|juizo da custodia|central de custodias?|plantao[^.]{0,20}custodia/.test(volta), perto: chave.length > 5 && t.slice(Math.max(0, at - 600), fim + 420).replace(/\s+/g, " ").includes(chave) });
-      break;
+      const passado = PASSADO.test(antes);
+      const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + 320));
+      if (varios && !perto) continue; // fala de outro réu
+      let peso = 0;
+      if (!passado && (noFim || decide)) peso = noFim && decide ? 3 : 2;
+      else if (!passado && t.length < 3000 && tipo !== "preventiva" && tipo !== "solto") peso = 2; // aviso curto, sem parte final marcada
+      else if (!passado && t.length < 3000) peso = 1;
+      else if (d && !passado && (tipo === "preventiva" || tipo === "solto")) peso = 1; // relato do próprio processo, com data
+      if (!peso || (melhor && melhor.peso >= peso)) continue;
+      const historico = peso === 1; const ini = historico ? Math.max(0, at - 90) : at;
+      const volta = t.slice(Math.max(0, at - 220), fim + 60);
+      melhor = { peso, ev: { tipo, historico, trecho: `${ini ? "…" : ""}${o.slice(ini, Math.max(fim, at + 60) + 230).replace(/\s+/g, " ").trim()}${o.length > Math.max(fim, at + 60) + 230 ? "…" : ""}`,
+        data: d && (historico || tipo !== "tornozeleira") && !/nascid/.test(t.slice(fim, fim + 60)) ? `${d[3]}-${d[2]}-${d[1]}` : "", custodia: orgCust || /juizo da custodia|audiencias? de custodia|central de custodias?/.test(volta), perto } };
     }
+    if (melhor) out.push(melhor.ev);
   }
-  return out;
+  // Fim da tornozeleira e tornozeleira no mesmo texto: vale o fim. Decisão nova sobre a prisão derruba o relato antigo do mesmo tipo.
+  return out.filter((e) => !(e.tipo === "tornozeleira" && out.some((x) => x.tipo === "retirada")));
 }

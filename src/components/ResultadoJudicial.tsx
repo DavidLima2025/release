@@ -77,12 +77,12 @@ export function ListaPrisoes({ eventos }: { eventos: PrisaoLida[] }) {
         <li key={i} className="flex gap-3 px-3 py-2.5">
           <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${e.tipo === "preventiva" || e.tipo === "descumpriu" ? "text-status-late" : e.tipo === "solto" || e.tipo === "retirada" ? "text-status-done" : "text-pm-gold-dark"}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">{PRISAO_NOME[e.tipo]}{e.custodia ? ", na audiência de custódia" : ""}</p>
-            <p className="text-xs text-pm-muted">{e.data ? `Data no texto: ${formatBR(e.data)}. ` : ""}{e.publicado ? `Publicado em ${formatBR(e.publicado)}.` : ""}{e.processo ? ` Processo ${e.processo}.` : ""}{e.perto ? "" : " O nome do alvo não aparece perto: pode ser de outro réu."}</p>
+            <p className="text-sm font-bold">{e.historico ? "Fato anterior: " : ""}{PRISAO_NOME[e.tipo]}{e.custodia ? ", na audiência de custódia" : ""}</p>
+            <p className="text-xs text-pm-muted">{e.data ? `Data no texto: ${formatBR(e.data)}. ` : ""}{e.publicado ? `Publicado em ${formatBR(e.publicado)}.` : ""}{e.processo ? ` Processo ${e.processo}.` : ""}{e.perto ? "" : " O trecho não repete o nome do alvo."}</p>
             <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{e.trecho}</p>
           </div>
         </li>); })}</ul>
-      <p className="border-t border-pm-line px-3 py-2 text-xs text-pm-muted">Vale para a data da publicação. A situação de hoje pode ser outra: confira no BNMP e no sistema prisional.</p>
+      <p className="border-t border-pm-line px-3 py-2 text-xs text-pm-muted">Mostra só o que o juiz decidiu; pedido, jurisprudência e fato de outro réu ficam de fora. Vale para a data da publicação: a situação de hoje pode ser outra: confira no BNMP e no sistema prisional.</p>
     </div>
   );
 }
