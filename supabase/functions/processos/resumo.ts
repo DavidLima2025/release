@@ -99,7 +99,7 @@ function sentenca(nome: string, p: Publicacao): Sentenca | null {
   const c = cond as { i: number; peso: number } | null; const a = abs as { i: number; peso: number } | null;
   const dataDe = (i: number) => {
     const j = t.slice(Math.max(0, i - 170), i + 330).replace(/(?:nascid[oa]|nasc|data de nascimento|\bdn\b|fatos?|filh[oa])[^.;]{0,70}?(?:\d{2}\/\d{2}\/\d{4}|\d{1,2} de [a-z]+ de \d{4})/g, " ");
-    const m = j.match(/(?:condenad[oa]|absolvid[oa]|sentenca|juizo|proferid[oa]|datada|penal|lei[^,;]{0,25}),?[^.;]{0,30}?\b(?:em|de|no dia|aos)\s*(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}[ºo]? de [a-z]+ de \d{4})/);
+    const m = j.match(/(?:condenad[oa]|absolvid[oa]|sentenca|juizo|proferid[oa]|datada|penal|lei[^,;]{0,25})[.,]?[^.;]{0,30}?\b(?:em|de|no dia|aos)\s*(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}[ºo]? de [a-z]+ de \d{4})/);
     const d = m ? dataEm(m[1]) : ""; return d && d > "1995" && (!p.published_on || d <= p.published_on) ? d : longo && p.published_on ? p.published_on : "";
   };
   if (c) {
