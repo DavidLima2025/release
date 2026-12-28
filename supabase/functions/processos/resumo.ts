@@ -158,6 +158,9 @@ function prisao(nome: string, pubs: Publicacao[], s: Sentenca | null): string {
   for (const p of pubs) {
     const { t } = preparar(p.body); const m = t.match(/(?:pres[oa]|custodiad[oa]|segregad[oa])\s*(?:cautelarmente|preventivamente|provisoriamente)?[^.;]{0,50}\bdesde\s*(?:o dia\s*)?(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2} de [a-z]+ de \d{4})/);
     const so = !(p.parties || []).some((x) => x.polo === "P" && x.nome && !citaNome(nome, plano(x.nome)));
+    // "As prisões em flagrante foram convertidas em preventivas, em 13/09/2026"
+    const cv = t.match(/\b(a prisao|as prisoes|flagrante)\b[^.;]{0,60}convertid[ao]s? em (?:prisao |prisoes )?preventivas?,? (?:em|no dia|aos) (\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2} de [a-z]+ de \d{4})/);
+    if (!m && cv && !desde && (so || cv[1] === "as prisoes" || citaNome(nome, t.slice(Math.max(0, cv.index! - 200), cv.index! + 160)))) { desde = dataEm(cv[2]); continue; }
     if (!m || !(so || citaNome(nome, t.slice(Math.max(0, m.index! - 200), m.index! + 60)))) continue;
     desde = dataEm(m[1]); ditos = Number(t.slice(m.index!, m.index! + 260).match(/totaliz\w*[^.;]{0,50}?(\d{1,4}) (?:\([^)]*\) )?dias/)?.[1] || 0);
   }
@@ -175,6 +178,8 @@ function prisao(nome: string, pubs: Publicacao[], s: Sentenca | null): string {
   if (tem("domiciliar")) return `Prisão domiciliar em ${quando}${torn}`;
   if (tem("preventiva")) {
     const ini = desde || prev!.e.data || ""; const d = ditos || (ini && condenado && s!.data > ini ? dias(ini, s!.data) : 0);
+    const manteve = /^…?mant/i.test(u.e.trecho) && u.em && u.em !== ini && !(condenado && u.em === s!.em);
+    if (manteve) return ini ? `Prisão preventiva desde ${br(ini)}, mantida em ${br(u.em)}` : `Preventiva mantida em ${br(u.em)}`;
     return `${condenado && u.em === s!.em ? "Preventiva mantida na sentença" : "Prisão preventiva"}${ini ? `, desde ${br(ini)}${condenado && d ? ` (${d} dias até a sentença)` : ""}` : condenado && u.em === s!.em ? "" : ` em ${br(prev!.em)}${cust}`}`;
   }
   return tem("retirada") ? `Tornozeleira retirada em ${quando}` : tem("descumpriu") ? `Descumpriu medida, segundo decisão de ${quando}` : `Tornozeleira em ${quando}`;
@@ -227,4 +232,32 @@ export function decideAlgo(nome: string, p: Publicacao): boolean {
   if (!l.falta && (l.ato === "sentenca" || l.ato === "acordao")) return true;
   if (!l.falta && l.ato === "decisao" && RELEVANTE.test(plano(l.trecho))) return true;
   return resumirProcesso(nome, [p]) !== null || desfechosEm(nome, p.class_name || "", p.body).length > 0; // na dúvida, a pessoa lê
+}
+
+const corta = (t: string, n: number) => { const x = t.replace(/\s+/g, " ").trim(); return x.length <= n ? x : `${x.slice(0, n).replace(/\s+\S*$/, "")}…`; };
+const PRISAO_FRASE: Record<EventoPrisao["tipo"], string> = { preventiva: "Decretou a preventiva", solto: "Mandou soltar", tornozeleira: "Impôs tornozeleira", retirada: "Tirou a tornozeleira", domiciliar: "Deu prisão domiciliar", descumpriu: "Apontou descumprimento de medida" };
+/** O que o juiz decidiu neste documento, em uma linha. */
+export function resumirDecisao(nome: string, pub: Publicacao): string {
+  const p = { ...semIniciais(nome, pub) }; p.body = p.body.split(/Assinado eletronicamente por/i)[0];
+  const { o, t } = preparar(p.body); const f: string[] = [];
+  const s = sentenca(nome, p);
+  if (s) f.push(s.outcome === "condenado" ? `Condenou${s.penalty ? ` a ${s.penalty}` : ""}${s.regime ? `, regime ${s.regime}` : ""}` : s.outcome === "absolvido" ? "Absolveu" : s.outcome === "rejeitada" ? "Rejeitou a denúncia" : s.outcome === "punibilidade" ? "Declarou extinta a punibilidade" : "Mandou arquivar");
+  for (const e of prisoesEm(nome, p.class_name || "", p.organ || "", p.body)) if (!e.historico) f.push(e.tipo === "preventiva" && /^…?mant/i.test(e.trecho) ? "Manteve a preventiva" : PRISAO_FRASE[e.tipo]);
+  if (/\brecebo (?:integralmente )?a (?:presente )?denuncia\b/.test(t)) f.push("Recebeu a denúncia: virou réu");
+  if (/\bdesmembramento\b/.test(t) && /\b(?:defiro|determino|acolho)\b[^.;]{0,90}\bdesmembramento\b/.test(t)) f.push(`Separou parte do caso em outro inquérito${/desmembramento[^.;]{0,160}organizacao criminosa/.test(t) ? ", para apurar organização criminosa" : ""}`);
+  if (/\b(?:defiro|autorizo|decreto|determino)\b[^.;]{0,110}\bbusca e apreensao\b/.test(t)) f.push("Autorizou busca e apreensão");
+  if (/\b(?:defiro|autorizo|decreto|determino)\b[^.;]{0,110}\b(?:quebra|afastamento)\b[^.;]{0,30}\bsigilo\b/.test(t)) f.push("Autorizou quebra de sigilo");
+  const aud = t.match(/\b(?:designo|redesigno|remarco)\b[^.;]{0,120}\baudiencia\b[^.;]{0,120}?(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2} de [a-z]+ de \d{4})/) || t.match(/\b(?:designo|redesigno|remarco)\b[^.;]{0,60}?(\d{1,2}\/\d{1,2}\/\d{4})[^.;]{0,80}\baudiencia\b/);
+  if (aud) f.push(`Marcou audiência para ${br(dataEm(aud[1]))}`);
+  if (!f.length && /oferec\w+ (?:a |de )?denuncia/.test(t) && /\bremessa\b[^.;]{0,80}\bju[ií]zo competente|\bcessada a competencia/.test(t)) f.push("Ministério Público denunciou; caso enviado à vara criminal");
+  if (!f.length) {
+    const m = [...t.matchAll(/\b(indefiro|defiro|autorizo|acolho|rejeito|julgo prejudicad[oa])\b,?\s/g)].pop();
+    if (m) { const v: Record<string, string> = { indefiro: "Negou", defiro: "Aceitou", autorizo: "Autorizou", acolho: "Acolheu", rejeito: "Rejeitou" }; f.push(`${v[m[1]] || "Julgou prejudicado"} ${corta(o.slice(m.index! + m[0].length).split(/[.;]|, (?:agora|uma vez|tendo|nos termos|por |pois|determinando|eis|haja)/)[0], 90)}`); }
+  }
+  // O juiz diz que ELE é reincidente (e não outro réu).
+  const pn = plano(nome).split(/\s+/)[0]; const outros = (p.parties || []).map((x) => plano(x.nome || "").split(/\s+/)[0]).filter((x) => x && x !== pn);
+  const re = [...t.matchAll(new RegExp(`\\b${pn}\\b([^.]{0,220}?)\\breincidente\\b`, "g"))].find((m) => !outros.some((x) => m[1].includes(x)) && !/\bnao\b|primari/.test(m[1]));
+  if (re) f.push("cita que é reincidente");
+  if (!f.length) { const l = lerAto(p.doc_type || "", p.body); return corta(l.trecho.replace(/^…/, "") || "Andamento do processo", 110); }
+  const u = [...new Set(f)].slice(0, 4); return u.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join("; ");
 }

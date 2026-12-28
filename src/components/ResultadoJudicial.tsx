@@ -35,8 +35,8 @@ export function ResultadoModal({ registro, onClose, onSaved, data }: { registro:
     if (!f.outcome) { setErro("Escolha o resultado."); return; }
     setBusy(true); setErro("");
     const row = { author_id: registro!.authorId, process_number: number, outcome: f.outcome, final: comSentenca ? f.final : "nao_sei", crime: f.crime.trim(), penalty: cond ? f.penalty.trim() : "", regime: cond ? f.regime : "", prison: f.prison.trim(), note: "", decided_on: f.decided_on || null, court: f.court.trim(), auto: false, hidden: false };
-    const { error } = registro!.atual
-      ? await supabase.from("court_outcomes").update(row).eq("id", registro!.atual.id)
+    const { error } = registro!.atual?.id
+      ? await supabase.from("court_outcomes").update(row).eq("id", registro!.atual!.id)
       : await supabase.from("court_outcomes").upsert(row, { onConflict: "author_id,process_number" });
     setBusy(false);
     if (error) { setErro("Não foi possível salvar. Tente de novo."); return; }
@@ -181,8 +181,8 @@ function Ajudante() {
     </div>
   );
 }
-/** Sentenças e decisões do PJe: abre em PDF na hora. */
-function DocsPje({ docs, author, data, comNumero }: { comNumero?: boolean; docs: DocFicha[]; author: Author; data: AppData }) {
+/** O que cada sentença e decisão do PJe diz; o toque abre o PDF. */
+function DocsPje({ docs, author, data }: { docs: DocFicha[]; author: Author; data: AppData }) {
   const [abrindo, setAbrindo] = useState("");
   async function abrir(d: DocFicha) {
     const aba = window.open("", "_blank"); setAbrindo(d.id); // abre já no toque: depois o navegador bloqueia
@@ -190,7 +190,13 @@ function DocsPje({ docs, author, data, comNumero }: { comNumero?: boolean; docs:
     catch (e) { console.error(e); aba?.close(); window.alert("Não foi possível abrir este documento. Tente de novo."); }
     setAbrindo("");
   }
-  return <>{docs.map((d) => <button key={d.id} type="button" disabled={Boolean(abrindo)} onClick={() => abrir(d)} className={`pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-bold ${/^Senten|^Ac/.test(d.doc_type) ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>{abrindo === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 shrink-0 text-pm-gold" />}{d.doc_type}{d.published_on ? ` ${formatBR(d.published_on)}` : ""}{comNumero ? `, ${d.process_number}` : ""}</button>)}</>;
+  const [todas, setTodas] = useState(false); const vis = todas ? docs : docs.slice(0, 6);
+  return <div className="mt-2 border-t border-pm-line pt-1">
+    <ul>{vis.map((d) => <li key={d.id}><button type="button" title="Abrir em PDF" disabled={Boolean(abrindo)} onClick={() => abrir(d)} className="pm-tap flex w-full items-start gap-2 rounded-sm px-1 py-1.5 text-left text-sm hover:bg-pm-sand/60">
+      {abrindo === d.id ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" /> : <FileText className="mt-0.5 h-4 w-4 shrink-0 text-pm-gold-dark" />}
+      <span className="min-w-0 [overflow-wrap:anywhere]"><b>{d.published_on ? formatBR(d.published_on) : "Sem data"}{/^Decis/.test(d.doc_type) ? "" : `, ${d.doc_type.toLocaleLowerCase("pt-BR")}`}:</b> {d.resumo || d.doc_type}</span></button></li>)}</ul>
+    {docs.length > 6 && <button type="button" aria-expanded={todas} onClick={() => setTodas((v) => !v)} className="pm-tap px-1 py-1 text-sm font-bold underline underline-offset-2">{todas ? "Ver menos" : `Ver mais ${docs.length - 6}`}</button>}
+  </div>;
 }
 
 /** A pessoa pesquisa no PJe (que barra robô), copia os resultados e cola aqui. */
@@ -265,14 +271,16 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
   const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
-  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id)]).then(([r, c, d]) => { setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
+  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id, author.name)]).then(([r, c, d]) => { setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
   useEffect(() => { setRs(null); setCasos([]); setDocs([]); setAviso(""); load(); }, [load]);
   // Depois de colar, o robô leva cerca de 1 minuto: atualiza sozinho.
   useEffect(() => { if (!aviso) return undefined; const t = window.setInterval(load, 25000); const f = window.setTimeout(() => window.clearInterval(t), 240000); return () => { window.clearInterval(t); window.clearTimeout(f); }; }, [aviso, load]);
   const pdfs = data.authorReports.filter((r) => r.authorId === author.id && ehProcesso(r));
-  const lista = [...(rs || [])].sort((a, b) => PESO[a.outcome] - PESO[b.outcome] || (b.decided_on || "").localeCompare(a.decided_on || ""));
+  // Processo com decisão lida, mas ainda sem condenação, absolvição ou prisão: também ganha cartão.
+  const tem = new Set((rs || []).map((r) => r.process_number)); const caso = new Map(casos.map((c) => [c.process_number, c]));
+  const semResultado: Resultado[] = [...new Set(docs.map((d) => d.process_number))].filter((n) => !tem.has(n)).map((n) => ({ id: "", author_id: author.id, process_number: n, outcome: "andamento", final: "nao_sei", crime: "", penalty: "", regime: "", prison: "", decided_on: null, court: docs.find((d) => d.process_number === n && d.organ)?.organ || "", note: "", checked_by_name: "", checked_at: "", auto: true }));
+  const lista = [...(rs || []), ...semResultado].map((r) => (r.crime ? r : { ...r, crime: caso.get(r.process_number)?.subject || "" })).sort((a, b) => PESO[a.outcome] - PESO[b.outcome] || (b.decided_on || "").localeCompare(a.decided_on || ""));
   const usados = new Set(lista.map((r) => r.process_number));
-  const soltas = docs.filter((d) => !usados.has(d.process_number)); // decisão sem condenação, absolvição ou prisão
   const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
   const [gerando, setGerando] = useState("");
   async function gerar(numero: string) {
@@ -300,19 +308,19 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
           {aviso && <p role="status" className="text-sm font-bold">{aviso}</p>}
           {!lista.length && !casos.length && <p className="text-sm text-pm-muted">O diário não publicou decisão deste alvo. <b className="text-pm-ink">Isso não quer dizer que ele não tenha processo:</b> réu atendido pela Defensoria ou citado só pelas iniciais não aparece. Confira no PJe.</p>}
           {lista.map((r) => { const meus = pdfs.filter((p) => numeroDe(p) === r.process_number); return (
-            <div key={r.id} className={`flex items-start gap-1 rounded-sm border p-3 ${r.outcome === "condenado" ? "border-pm-black" : "border-pm-line"}`}>
+            <div key={r.process_number} className={`flex items-start gap-1 rounded-sm border p-3 ${r.outcome === "condenado" ? "border-pm-black" : "border-pm-line"}`}>
               <div className="min-w-0 flex-1">
                 <LinhasResultado r={r} />
                 <p className="mt-1 text-xs text-pm-muted [overflow-wrap:anywhere]">Processo {r.process_number}{r.court ? `, ${r.court}` : ""}{r.decided_on ? `, ${formatBR(r.decided_on)}` : ""}{r.final === "sim" ? ". Transitou em julgado" : ""}</p>
+                {caso.get(r.process_number)?.last_move && <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">Última movimentação: {caso.get(r.process_number)!.last_move}{caso.get(r.process_number)!.last_move_on ? ` (${formatBR(caso.get(r.process_number)!.last_move_on!)})` : ""}</p>}
                 {meus.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meus.map((p) => <Pdf key={p.id} p={p} label={meus.length > 1 ? `PDF de ${formatBR(p.createdAt.slice(0, 10))}` : "PDF da decisão"} />)}</div>}
-                {docs.some((d) => d.process_number === r.process_number) && <div className="mt-2 flex flex-wrap gap-1.5"><DocsPje docs={docs.filter((d) => d.process_number === r.process_number)} author={author} data={data} /></div>}
+                {docs.some((d) => d.process_number === r.process_number) && <DocsPje docs={docs.filter((d) => d.process_number === r.process_number)} author={author} data={data} />}
                 {!meus.length && !docs.some((d) => d.process_number === r.process_number) && r.auto && podeColar && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
               </div>
               {canEdit && <button type="button" aria-label="Editar" title="Editar" onClick={() => setRegistro({ authorId: author.id, name: author.name, atual: r })} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-pm-line/40"><Edit3 className="h-4 w-4" /></button>}
-              {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
+              {canEdit && r.id && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
           {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
-          {soltas.length > 0 && <div className="rounded-sm border border-pm-line p-3"><p className="mb-2 text-sm font-bold">Outras decisões</p><div className="flex flex-wrap gap-1.5"><DocsPje docs={soltas} author={author} data={data} comNumero /></div></div>}
           <OndeConsultar key={`o${author.id}`} author={author} onColar={podeColar ? () => setColar(true) : undefined} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
@@ -321,7 +329,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
               {canEdit && <button type="button" aria-label="Excluir PDF" title="Excluir" onClick={() => { if (window.confirm(`Excluir ${p.fileName} do card?`)) data.deleteAuthorReport(p); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </li>)}</ul>
           </details>}
-          {lista.some((r) => r.auto) && <p className="text-xs text-pm-muted">Lido das decisões publicadas no diário. Antes de usar em BO, confira no PDF.</p>}
+          {lista.some((r) => r.auto) && <p className="text-xs text-pm-muted">Lido das decisões do diário e do PJe. Antes de usar em BO, confira no PDF.</p>}
         </div>}
       <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={load} />
       <ColarPje author={author} data={data} open={colar} onClose={() => setColar(false)} onSaved={(n, d) => { setAviso(d ? `${n} processos e ${d === 1 ? "1 decisão guardados" : `${d} decisões guardados`}. O resumo aparece aqui em até 1 minuto.` : `${n === 1 ? "1 processo guardado" : `${n} processos guardados`}. Para vir também as decisões, use o ajudante em "Colar lista do PJe".`); load(); }} />
