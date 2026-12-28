@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardPaste, Edit3, Upload, ExternalLink, FileText, RefreshCw, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ClipboardPaste, Edit3, ExternalLink, FileText, RefreshCw, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
 import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
-import { lerDocs, pdfDoDocumento, type DocFicha, descricaoBaixada, gerarPdfDoProcesso, guardarNovosDoAlvo, lerPdf, preencherPeloPdf } from "../lib/guardarProcesso";
+import { lerDocs, pdfDoDocumento, type DocFicha, gerarPdfDoProcesso, guardarNovosDoAlvo } from "../lib/guardarProcesso";
 import { ehCriminal, lerCasos, lerListaPje, lerPacote, type Caso } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import ajudante from "../lib/ajudantePje.js?raw";
@@ -182,7 +182,7 @@ function Ajudante() {
   );
 }
 /** Sentenças e decisões do PJe: abre em PDF na hora. */
-function DocsPje({ docs, author, data }: { docs: DocFicha[]; author: Author; data: AppData }) {
+function DocsPje({ docs, author, data, comNumero }: { comNumero?: boolean; docs: DocFicha[]; author: Author; data: AppData }) {
   const [abrindo, setAbrindo] = useState("");
   async function abrir(d: DocFicha) {
     const aba = window.open("", "_blank"); setAbrindo(d.id); // abre já no toque: depois o navegador bloqueia
@@ -190,7 +190,7 @@ function DocsPje({ docs, author, data }: { docs: DocFicha[]; author: Author; dat
     catch (e) { console.error(e); aba?.close(); window.alert("Não foi possível abrir este documento. Tente de novo."); }
     setAbrindo("");
   }
-  return <>{docs.map((d) => <button key={d.id} type="button" disabled={Boolean(abrindo)} onClick={() => abrir(d)} className={`pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-bold ${/^Senten|^Ac/.test(d.doc_type) ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>{abrindo === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 shrink-0 text-pm-gold" />}{d.doc_type}{d.published_on ? ` ${formatBR(d.published_on)}` : ""}</button>)}</>;
+  return <>{docs.map((d) => <button key={d.id} type="button" disabled={Boolean(abrindo)} onClick={() => abrir(d)} className={`pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-bold ${/^Senten|^Ac/.test(d.doc_type) ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>{abrindo === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 shrink-0 text-pm-gold" />}{d.doc_type}{d.published_on ? ` ${formatBR(d.published_on)}` : ""}{comNumero ? `, ${d.process_number}` : ""}</button>)}</>;
 }
 
 /** A pessoa pesquisa no PJe (que barra robô), copia os resultados e cola aqui. */
@@ -240,61 +240,6 @@ function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; da
   );
 }
 
-/** Os processos na mesma disposição da consulta pública do TJMG, com o PDF e o resultado de cada um. */
-function TabelaPje({ casos, resultados, author, data, podeEditar, onMudou, onTirar, pdf, docs: decis }: { docs: DocFicha[]; casos: Caso[]; resultados: Resultado[]; author: Author; data: AppData; podeEditar: boolean; onMudou: () => void; onTirar: (c: Caso) => void; pdf: (c: Caso) => React.ReactNode[] }) {
-  const input = useRef<HTMLInputElement>(null); const alvo = useRef<Caso | null>(null);
-  const [busy, setBusy] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; t: string }[]>([]);
-  const [soAndamento, setSo] = useState(false);
-  const res = new Map(resultados.map((r) => [r.process_number, r])); const arquivado = (c: Caso) => /arquivado definitivamente/i.test(c.last_move);
-  const lista = casos.filter((c) => !soAndamento || !arquivado(c));
-  const escolher = (c: Caso | null) => { alvo.current = c; input.current?.click(); };
-  async function subir(files: File[]) {
-    const fixo = alvo.current; const out: { ok: boolean; t: string }[] = []; setMsg([]);
-    for (const [i, file] of files.entries()) {
-      setBusy(files.length > 1 ? `Lendo ${i + 1} de ${files.length}…` : "Lendo o PDF…");
-      const lido = await lerPdf(file); const numero = lido.numero || fixo?.process_number || "";
-      const caso = casos.find((c) => c.process_number === numero);
-      if (!caso || (fixo && fixo.process_number !== numero)) { out.push({ ok: false, t: `${file.name}: ${numero ? `é do processo ${numero}, que não é ${fixo ? "este" : "desta lista"}` : "não achei o número do processo. Envie pelo botão do próprio processo"}.` }); continue; }
-      const nome = `${lido.ato === "aviso" ? "Documento" : lido.ato} ${numero}.pdf`;
-      const ok = await data.uploadAuthorFile(author, new File([file], nome.charAt(0).toUpperCase() + nome.slice(1), { type: "application/pdf" }), "report", { silent: true, noAudit: true, description: descricaoBaixada(lido.ato, numero) });
-      if (!ok) { out.push({ ok: false, t: `${file.name}: não foi possível guardar. Tente de novo.` }); continue; }
-      const leu = await preencherPeloPdf(author, numero, caso.class_name, lido).catch(() => "");
-      out.push({ ok: Boolean(leu), t: `${numero}: ${leu ? `li "${leu}". Confira.` : lido.texto.length < 200 ? "PDF guardado. É imagem, sem texto para ler: preencha em Adicionar." : "PDF guardado. Não traz condenação, absolvição nem prisão clara deste alvo."}` });
-    }
-    if (out.length) await data.addAudit("Decisão anexada", `Anexou ${files.length} documento(s) judicial(is) no card: ${author.name}.`);
-    setBusy(""); setMsg(out); onMudou();
-  }
-  async function abrir(numero: string) { const c = navigator.clipboard?.writeText(numero); window.open("https://pje-consulta-publica.tjmg.jus.br/", "_blank", "noopener,noreferrer"); try { await c; setMsg([{ ok: true, t: `Número ${numero} copiado. Cole no campo Processo do PJe.` }]); } catch { setMsg([{ ok: true, t: `Procure pelo processo ${numero}.` }]); } }
-  return (
-    <div className="overflow-hidden rounded-sm border border-pm-black">
-      <div className="flex flex-wrap items-center gap-2 bg-pm-black px-3 py-2 text-white">
-        <p className="min-w-0 flex-1 basis-40 text-sm font-bold">Processos no TJMG ({casos.length})</p>
-        <button type="button" aria-pressed={soAndamento} onClick={() => setSo((v) => !v)} className="pm-tap rounded-sm border border-white/40 px-2 py-1 text-xs font-bold">{soAndamento ? "Mostrar arquivados" : "Esconder arquivados"}</button>
-        {podeEditar && <Button size="sm" variant="gold" disabled={Boolean(busy)} onClick={() => escolher(null)}>{busy ? <Loader2 className="animate-spin" /> : <Upload />}{busy || "Subir decisões"}</Button>}
-        <input ref={input} type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) subir(f); }} />
-      </div>
-      {msg.length > 0 && <ul role="status" className="space-y-1 border-b border-pm-line bg-pm-gold-light/40 px-3 py-2 text-sm">{msg.map((m, i) => <li key={i} className={`[overflow-wrap:anywhere] ${m.ok ? "font-bold" : ""}`}>{m.t}</li>)}</ul>}
-      <div className="hidden grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4 border-b border-pm-line px-3 py-2 text-xs font-bold text-pm-muted sm:grid"><span>Processo</span><span>Última movimentação</span></div>
-      <ul className="divide-y divide-pm-line">{lista.map((c, i) => { const r = res.get(c.process_number); const docs = pdf(c); return (
-        <li key={c.id} className={`grid gap-x-4 gap-y-2 px-3 py-3 text-sm sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] ${i % 2 ? "" : "bg-pm-sand/30"}`}>
-          <div className="min-w-0">
-            <p className="text-xs [overflow-wrap:anywhere]">[CRIMINAL] {c.class_name}</p>
-            <button type="button" title="Copiar o número e abrir o PJe" onClick={() => abrir(c.process_number)} className="pm-tap text-left font-bold underline decoration-pm-gold decoration-2 underline-offset-2 [overflow-wrap:anywhere]">{c.process_number}{c.subject ? ` - ${c.subject}` : ""}</button>
-            {c.parties && <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">{c.parties}</p>}
-            {r && <p className={`mt-1.5 inline-block rounded-sm px-2 py-1 text-xs font-bold ${r.outcome === "condenado" ? "bg-pm-black text-white" : "bg-pm-gold-light text-pm-black"}`}>{r.outcome === "andamento" && r.prison ? r.prison : titulo(r)}</p>}
-          </div>
-          <div className="min-w-0">
-            <p className="[overflow-wrap:anywhere]"><span className="font-bold text-pm-muted sm:hidden">Última movimentação: </span>{c.last_move || "Não informada"}{c.last_move_on ? ` (${formatBR(c.last_move_on)})` : ""}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5"><DocsPje docs={decis.filter((d) => d.process_number === c.process_number)} author={author} data={data} />{docs}
-              {podeEditar && <button type="button" disabled={Boolean(busy)} onClick={() => escolher(c)} className="pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-dashed border-pm-line bg-white px-2.5 text-xs font-bold hover:border-pm-gold"><Upload className="h-4 w-4 text-pm-gold-dark" />{docs.length || decis.some((d) => d.process_number === c.process_number) ? "Subir outra" : "Subir decisão"}</button>}
-              {podeEditar && <button type="button" aria-label="Tirar processo" title="Tirar da ficha" onClick={() => onTirar(c)} className="grid h-9 w-9 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}</div>
-          </div>
-        </li>); })}</ul>
-      <p className="border-t border-pm-line px-3 py-2 text-xs text-pm-muted">Lista do PJe de {formatBR(casos.reduce((m, c) => (c.seen_at > m ? c.seen_at : m), "").slice(0, 10))}. Para atualizar a movimentação, cole a lista de novo.</p>
-    </div>
-  );
-}
-
 /** Os trechos das decisões de prisão e soltura, só quando a pessoa abre. */
 function Historico({ author }: { author: Author }) {
   const [ev, setEv] = useState<PrisaoLida[] | null>(null); const [falhou, setFalhou] = useState(false);
@@ -327,20 +272,14 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const pdfs = data.authorReports.filter((r) => r.authorId === author.id && ehProcesso(r));
   const lista = [...(rs || [])].sort((a, b) => PESO[a.outcome] - PESO[b.outcome] || (b.decided_on || "").localeCompare(a.decided_on || ""));
   const usados = new Set(lista.map((r) => r.process_number));
-  const noPje = new Map(casos.map((c) => [c.process_number, c]));
-  const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p)) && !noPje.has(numeroDe(p))) : [];
+  const soltas = docs.filter((d) => !usados.has(d.process_number)); // decisão sem condenação, absolvição ou prisão
+  const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
   const [gerando, setGerando] = useState("");
   async function gerar(numero: string) {
     setGerando(numero); const ok = await gerarPdfDoProcesso(data, author.id, numero).catch(() => false); setGerando("");
     if (!ok) window.alert("O diário não tem o texto desta decisão. Baixe no PJe e use Subir.");
   }
   const podeColar = canEdit && data.canView("osint");
-  async function tirar(c: Caso) {
-    if (!window.confirm(`Tirar o processo ${c.process_number} desta ficha?`)) return;
-    const { error } = await supabase.from("court_cases").delete().eq("id", c.id);
-    if (error) { window.alert("Não foi possível tirar. Tente de novo."); return; }
-    await data.addAudit("Processos do PJe", `Tirou o processo ${c.process_number} do card: ${author.name}.`); load();
-  }
   async function apagar(r: Resultado) {
     if (!window.confirm(`Apagar o resumo do processo ${r.process_number}?\n\nO PDF continua na lista de processos.`)) return;
     const { error } = await supabase.from("court_outcomes").update({ hidden: true }).eq("id", r.id);
@@ -373,7 +312,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
               {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
           {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
-          {casos.length > 0 && <TabelaPje casos={casos} resultados={rs} author={author} data={data} podeEditar={canEdit} onMudou={load} onTirar={tirar} docs={docs} pdf={(c) => pdfs.filter((p) => numeroDe(p) === c.process_number).map((p) => <Pdf key={p.id} p={p} label={/baixada/.test(p.description || "") ? (p.description || "").replace(/^Processo judicial:\s*/i, "").split(" baixada")[0] : "PDF do diário"} />)} />}
+          {soltas.length > 0 && <div className="rounded-sm border border-pm-line p-3"><p className="mb-2 text-sm font-bold">Outras decisões</p><div className="flex flex-wrap gap-1.5"><DocsPje docs={soltas} author={author} data={data} comNumero /></div></div>}
           <OndeConsultar key={`o${author.id}`} author={author} onColar={podeColar ? () => setColar(true) : undefined} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
