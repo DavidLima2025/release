@@ -216,7 +216,8 @@ function AuthenticatedApp() {
             {current === "rede" && <OrganogramasView data={data} api={data.permissions.investigations ? investigations : undefined}
               onOpenInTargets={(id) => { setTargetFocus(id); setView("alvos"); }}
               onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}
-            {current === "osint" && <Suspense fallback={<Esqueleto label="Carregando" />}><OsintView data={data} notify={notify} /></Suspense>}
+            {current === "osint" && <Suspense fallback={<Esqueleto label="Carregando" />}><OsintView data={data} notify={notify} api={data.permissions.investigations ? investigations : undefined}
+              onOpenInTargets={(id) => { setTargetFocus(id); setView("alvos"); }} onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} /></Suspense>}
             {current === "faces" && <Suspense fallback={<Esqueleto label="Carregando" />}><FaceCompareView data={data} /></Suspense>}
             {current === "dashboard" && <DashboardView data={data} />}
             {current === "alvos" && <TargetsView focusId={targetFocus} onFocusDone={() => setTargetFocus("")} notify={notify} data={data} api={data.permissions.investigations ? investigations : undefined} onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}

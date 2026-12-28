@@ -4,7 +4,11 @@ import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
 import { EVENTO_ABA, gravarAba, lerAba, type AbaOsint } from "../lib/osintAba";
 import { ProcessosPanel } from "../components/ProcessosPanel";
+import { TargetFichaModal } from "../components/TargetFichaModal";
+import { ShareTargetModal } from "../components/ShareTargetModal";
 import type { AppData } from "../hooks/useAppData";
+import type { InvestigationsApi } from "../hooks/useInvestigations";
+import type { Author } from "../lib/domain";
 
 /** Fonte da lista: OSINT Brazuca (github.com/osintbrazuca/osint-brazuca, licença MIT), sem os itens de força bruta e de vazamento. */
 type Link = { l?: string; u: string; uf?: string };
@@ -23,8 +27,10 @@ const TEM: Record<string, string> = {
 };
 
 /** Três partes: a lista de fontes, a busca de processos e o que já saiu de condenação, absolvição e afins. */
-export function OsintView({ data, notify }: { data: AppData; notify: (text: string, tone?: any) => void }) {
+export function OsintView({ data, notify, api, onOpenInTargets, onOpenInvestigation }: { api?: InvestigationsApi; onOpenInTargets: (id: string) => void; onOpenInvestigation: (id: string) => void; data: AppData; notify: (text: string, tone?: any) => void }) {
   const [aba, setAba] = useState<AbaOsint>(lerAba);
+  const [ficha, setFicha] = useState<Author | null>(null); const [sharing, setSharing] = useState<Author | null>(null);
+  const editar = data.permissions.edit && data.canView("alvos") ? (a: Author) => { setFicha(null); onOpenInTargets(a.id); } : undefined;
   const troca = (a: AbaOsint) => { setAba(a); gravarAba(a); };
   useEffect(() => { const f = () => setAba(lerAba()); window.addEventListener(EVENTO_ABA, f); return () => window.removeEventListener(EVENTO_ABA, f); }, []);
   return (
@@ -35,7 +41,9 @@ export function OsintView({ data, notify }: { data: AppData; notify: (text: stri
             className={`pm-tap flex min-h-11 flex-col items-center justify-center gap-1 rounded-sm px-2 py-1.5 text-xs font-bold leading-tight sm:flex-row sm:gap-2 sm:px-3 sm:text-sm ${aba === id ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-line/40"}`}><Icon className="h-4 w-4 shrink-0" />{label}</button>
         ))}
       </div>
-      {aba === "fontes" ? <Fontes /> : <ProcessosPanel key={aba} modo={aba} data={data} notify={notify} />}
+      {aba === "fontes" ? <Fontes /> : <ProcessosPanel key={aba} modo={aba} data={data} notify={notify} onOpenAuthor={(id) => setFicha(data.authors.find((a) => a.id === id) || null)} />}
+      <TargetFichaModal author={ficha} data={data} api={api} onClose={() => setFicha(null)} onEdit={editar} onMove={editar} onShareMessage={setSharing} onOpenInvestigation={onOpenInvestigation} onOpenAuthor={setFicha} />
+      <ShareTargetModal author={sharing} data={data} onClose={() => setSharing(null)} />
     </div>
   );
 }

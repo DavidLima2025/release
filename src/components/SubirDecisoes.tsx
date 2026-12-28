@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FileText, Loader2, Upload } from "lucide-react";
+import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { ATO_NOME, ATO_ORDEM, CNJ, lerAto, type Ato } from "../lib/atos";
 import { Button } from "./ui/button";
@@ -35,7 +36,11 @@ export function SubirDecisoes({ data, notify, vinculos, fixo, label = "Subir dec
       const base = { file, number: number || fixo?.number || "", ato: ato === "aviso" ? "decisao" as Ato : ato };
       const add = (authorId: string, on: boolean, aviso: string) => out.push({ ...base, key: `${i}-${authorId}`, authorId, on, aviso });
       if (fixo) { add(fixo.authorId, !number || number === fixo.number, number && number !== fixo.number ? `Este PDF é de outro processo: ${number}` : ""); continue; }
-      const porNumero = vinculos.filter((v) => number && v.number === number);
+      let porNumero = vinculos.filter((v) => number && v.number === number);
+      if (number && !porNumero.length) { // processo de possível homônimo: não fica carregado na tela
+        const { data: achou } = await supabase.from("court_findings").select("author_id").eq("process_number", number).eq("status", "novo");
+        porNumero = [...new Set((achou || []).map((x: any) => x.author_id as string))].map((authorId) => ({ number, authorId, sure: false }));
+      }
       if (porNumero.length) { porNumero.forEach((v) => add(v.authorId, v.sure, v.sure ? "Processo já ligado a este alvo" : "Só o nome confere neste processo")); continue; }
       const corrido = ` ${chave(texto)} `;
       const porNome = texto ? data.authors.filter((a) => chave(a.name).split(" ").length >= 3 && corrido.includes(` ${chave(a.name)} `)) : [];
