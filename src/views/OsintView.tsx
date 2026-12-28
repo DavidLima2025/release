@@ -30,7 +30,7 @@ export function OsintView({ data, notify }: { data: AppData; notify: (text: stri
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label="Osint" className="grid grid-cols-3 gap-1 rounded-sm border border-pm-line bg-white p-1 lg:inline-grid">
-        {([["fontes", "Fontes", Globe2], ["processos", "Processos", Search], ["resultados", "Condenações e absolvições", Gavel]] as const).map(([id, label, Icon]) => (
+        {([["fontes", "Fontes", Globe2], ["processos", "Processos", Search], ["resultados", "Condenações e prisões", Gavel]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => troca(id)}
             className={`pm-tap flex min-h-11 flex-col items-center justify-center gap-1 rounded-sm px-2 py-1.5 text-xs font-bold leading-tight sm:flex-row sm:gap-2 sm:px-3 sm:text-sm ${aba === id ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-line/40"}`}><Icon className="h-4 w-4 shrink-0" />{label}</button>
         ))}

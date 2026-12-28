@@ -1,7 +1,7 @@
 // Função "processos": consulta os alvos da fila no Diário de Justiça Eletrônico Nacional (API pública do CNJ).
 // Só o agendador do banco chama (segredo no cofre). Respeita o limite de consultas do CNJ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { desfechosEm, TIPO_NOME } from "./desfecho.ts";
+import { desfechosEm, PRISAO_NOME, prisoesEm, TIPO_NOME } from "./desfecho.ts";
 import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -68,11 +68,13 @@ async function avisa(a: { id: string; name: string }, rows: any[]) {
   const feitos = new Set<string>();
   for (const r of recentes) {
     if (r.match !== "cpf" && r.match !== "dados" && !naFicha.has(r.process_number)) continue;
-    for (const d of desfechosEm(a.name, r.class_name || "", r.body)) {
-      const k = `${r.process_number}|${d.tipo}`;
+    const achados = [...desfechosEm(a.name, r.class_name || "", r.body).map((d) => [d.tipo, TIPO_NOME[d.tipo]]),
+      ...prisoesEm(a.name, r.class_name || "", r.organ || "", r.body).map((e) => [`prisao-${e.tipo}:${r.published_on}`, `${PRISAO_NOME[e.tipo]}${e.custodia ? " na audiência de custódia" : ""}`])];
+    for (const [tipo, label] of achados) {
+      const k = `${r.process_number}|${tipo}`;
       if (feitos.has(k)) continue;
       feitos.add(k);
-      const { error } = await admin.rpc("courts_notify", { p_author: a.id, p_process: r.process_number, p_kind: d.tipo, p_label: TIPO_NOME[d.tipo].toLowerCase() });
+      const { error } = await admin.rpc("courts_notify", { p_author: a.id, p_process: r.process_number, p_kind: tipo, p_label: label.toLowerCase() });
       if (error) throw new Error(error.message);
     }
   }
