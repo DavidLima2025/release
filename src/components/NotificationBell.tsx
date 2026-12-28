@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Bell, CheckCircle2, Clock, Gavel, Inbox, ListChecks, Loader2, X } from "lucide-react";
+import { AlertTriangle, Bell, CheckCircle2, Clock, Gavel, Inbox, ListChecks, Loader2, RefreshCw, X } from "lucide-react";
 import { Button } from "./ui/button";
 import type { Notice, NoticeKind, NoticePrefs, NotificationsApi } from "../hooks/useNotifications";
 
 const ICON: Record<NoticeKind, [any, string]> = {
   atribuida: [ListChecks, "text-status-todo"], concluida: [CheckCircle2, "text-status-done"], amanha: [Clock, "text-status-risk"], hoje: [Clock, "text-status-late"],
-  atrasada: [AlertTriangle, "text-status-late"], audiencia: [Gavel, "text-pm-gold-dark"], externo: [Inbox, "text-status-todo"], justica: [Gavel, "text-status-late"],
+  atrasada: [AlertTriangle, "text-status-late"], audiencia: [Gavel, "text-pm-gold-dark"], externo: [Inbox, "text-status-todo"], justica: [Gavel, "text-status-late"], pje: [RefreshCw, "text-pm-gold-dark"],
 };
 function ago(iso: string) {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60000);

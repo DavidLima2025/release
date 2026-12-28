@@ -2,7 +2,7 @@ import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "./report/model";
 import { ATO_NOME, ATO_ORDEM, CNJ, ehDecisao, lerAto, type Leitura } from "./atos";
-import { DESFECHOS, decideAlgo, resumirDecisao, resumirProcesso, titulo } from "./resultados";
+import { DESFECHOS, decideAlgo, resumirDecisao, resumirProcesso, soAviso, titulo } from "./resultados";
 
 export type Publicado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: "cpf" | "dados" | "nome" | "diverge"; match_notes: string[]; body: string; lido: Leitura };
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,body";
@@ -68,7 +68,7 @@ export async function lerPdf(file: File) {
 /** Lê a decisão enviada e preenche a Situação judicial. Devolve o que entendeu, ou vazio. */
 export async function preencherPeloPdf(author: { id: string; name: string }, numero: string, classe: string, pdf: { texto: string; assinado: string }): Promise<string> {
   if (pdf.texto.length < 200) return "";
-  const r = resumirProcesso(author.name, [{ class_name: classe || "AÇÃO PENAL", organ: "", published_on: pdf.assinado || null, body: pdf.texto }]);
+  const lido = resumirProcesso(author.name, [{ class_name: classe || "AÇÃO PENAL", organ: "", published_on: pdf.assinado || null, body: pdf.texto }]); const r = soAviso(lido) ? null : lido; // "segue em anexo" não é o resultado
   if (!r) return "";
   const { data: tem } = await supabase.from("court_outcomes").select("id,outcome,crime,penalty,regime,prison,decided_on,court,hidden").eq("author_id", author.id).eq("process_number", numero).maybeSingle();
   const v = tem as any;

@@ -2,7 +2,7 @@
 // Só o agendador do banco chama (segredo no cofre). Respeita o limite de consultas do CNJ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { desfechosEm, PRISAO_NOME, prisoesEm, TIPO_NOME } from "./desfecho.ts";
-import { decideAlgo, resumirProcesso } from "./resumo.ts";
+import { avisoDeSentenca, decideAlgo, resumirProcesso } from "./resumo.ts";
 import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, processosCiveis, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -90,12 +90,13 @@ async function avisa(a: { id: string; name: string }, rows: any[]) {
   for (const r of recentes) {
     if (r.match !== "cpf" && r.match !== "dados" && !naFicha.has(r.process_number)) continue;
     const achados = [...desfechosEm(a.name, r.class_name || "", r.body).map((d) => [d.tipo, TIPO_NOME[d.tipo]]),
-      ...prisoesEm(a.name, r.class_name || "", r.organ || "", r.body).map((e) => [`prisao-${e.tipo}:${r.published_on}`, `${PRISAO_NOME[e.tipo]}${e.custodia ? " na audiência de custódia" : ""}`])];
+      ...prisoesEm(a.name, r.class_name || "", r.organ || "", r.body).map((e) => [`prisao-${e.tipo}:${r.published_on}`, `${PRISAO_NOME[e.tipo]}${e.custodia ? " na audiência de custódia" : ""}`]),
+      ...(avisoDeSentenca(r) ? [["aviso-sentenca", "saiu sentença, veja no PJe"]] : [])];
     for (const [tipo, label] of achados) {
       const k = `${r.process_number}|${tipo}`;
       if (feitos.has(k)) continue;
       feitos.add(k);
-      const { error } = await admin.rpc("courts_notify", { p_author: a.id, p_process: r.process_number, p_kind: tipo, p_label: label.toLowerCase() });
+      const { error } = await admin.rpc("courts_notify", { p_author: a.id, p_process: r.process_number, p_kind: tipo, p_label: tipo === "aviso-sentenca" ? label : label.toLowerCase() });
       if (error) throw new Error(error.message);
     }
   }

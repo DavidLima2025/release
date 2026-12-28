@@ -178,7 +178,7 @@ function prisao(nome: string, pubs: Publicacao[], s: Sentenca | null): string {
   if (tem("domiciliar")) return `Prisão domiciliar em ${quando}${torn}`;
   if (tem("preventiva")) {
     const ini = desde || prev!.e.data || ""; const d = ditos || (ini && condenado && s!.data > ini ? dias(ini, s!.data) : 0);
-    const manteve = /^…?mant/i.test(u.e.trecho) && u.em && u.em !== ini && !(condenado && u.em === s!.em);
+    const manteve = /^…?(?:mant|indefiro)/i.test(u.e.trecho) && u.em && u.em !== ini && !(condenado && u.em === s!.em);
     if (manteve) return ini ? `Prisão preventiva desde ${br(ini)}, mantida em ${br(u.em)}` : `Preventiva mantida em ${br(u.em)}`;
     return `${condenado && u.em === s!.em ? "Preventiva mantida na sentença" : "Prisão preventiva"}${ini ? `, desde ${br(ini)}${condenado && d ? ` (${d} dias até a sentença)` : ""}` : condenado && u.em === s!.em ? "" : ` em ${br(prev!.em)}${cust}`}`;
   }
@@ -206,12 +206,16 @@ export function resumirProcesso(nome: string, publicacoes: Publicacao[]): Resumo
     if (s && p.body.length < 6000 && /(?:sentenca|acordao|condenacao|decisao|feito|autos)[^.;]{0,60}transit(?:ou|ad[oa]) em julgado|certidao de transito em julgado|transitou em julgado/.test(plano(p.body))) final = "sim";
   }
   const prison = prisao(nome, pubs, s);
-  if (!s && !prison) return null;
+  // Saiu sentença, mas o diário só trouxe o aviso: "sem sentença" seria errado.
+  const so = s ? undefined : pubs.filter(avisoDeSentenca).pop();
+  const lida = so && pubs.some((p) => { const l = lerAto(p.doc_type || "", p.body); return !l.falta && l.ato === "sentenca" && dias(p.published_on || "", so.published_on || "") < 45; }); // a sentença veio do PJe
+  const aviso = so && !lida ? `${AVISO} neste processo (aviso de ${br(so.published_on || "")}), mas o diário não traz o texto. Veja no PJe.` : "";
+  if (!s && !prison && !aviso) return null;
   // O diário avisa que o recurso foi julgado, mas não diz o resultado: a pena pode ter mudado.
   const depois = s ? pubs.map((p) => ({ p, d: dispositivoDe(p.body) })).filter((x) => x.d && x.d.em > (s!.data || s!.em)).pop()?.d : null;
   const recurso = !depois && (s?.outcome === "condenado" || s?.outcome === "absolvido") ? pubs.filter((p) => (p.published_on || "") > (s!.data || s!.em) && avisoDeAcordao(p)).pop() : undefined;
   return { outcome: s?.outcome || "andamento", crime: s?.crime || "", penalty: s?.penalty || "", regime: s?.regime || "", prison, final, decided_on: s?.data || null, court: court || pubs[pubs.length - 1]?.organ || "",
-    note: depois ? `Recurso julgado em ${br(depois.em)}: ${depois.texto}. ${depois.manteve ? "A sentença foi mantida." : "A sentença pode ter mudado; confira no tribunal."}` : recurso ? `O tribunal julgou um recurso (aviso de ${br(recurso.published_on!)}), mas o diário não diz o resultado. Confira no tribunal.` : s?.outcome === "condenado" ? (penas.size > 1 ? `As publicações trazem penas diferentes: ${[...penas].join("; ")}. Confira no PDF.` : s.penalty ? "" : s.note || "") : "" };
+    note: aviso || (depois ? `Recurso julgado em ${br(depois.em)}: ${depois.texto}. ${depois.manteve ? "A sentença foi mantida." : "A sentença pode ter mudado; confira no tribunal."}` : recurso ? `O tribunal julgou um recurso (aviso de ${br(recurso.published_on!)}), mas o diário não diz o resultado. Confira no tribunal.` : s?.outcome === "condenado" ? (penas.size > 1 ? `As publicações trazem penas diferentes: ${[...penas].join("; ")}. Confira no PDF.` : s.penalty ? "" : s.note || "") : "") };
 }
 
 /** 'Publicado o dispositivo do acórdão em 05/10/2022 : "NEGARAM PROVIMENTO"': o resultado do recurso em uma frase. */
@@ -223,7 +227,10 @@ export function dispositivoDe(texto: string) {
 /** Aviso de que uma apelação foi julgada, sem dizer como. Habeas corpus não muda a sentença. */
 export const avisoDeAcordao = (p: Publicacao) => { const l = lerAto(p.doc_type || "", p.body); return l.falta && (l.ato === "acordao" || /remessa para ciencia do acordao/.test(plano(p.body))) && /apelacao|embargos infringentes/.test(plano(p.class_name || "")); };
 /** Aviso de que saiu sentença, com o texto só no tribunal. */
-export const avisoDeSentenca = (p: Publicacao) => { const l = lerAto(p.doc_type || "", p.body); return l.falta && l.ato === "sentenca"; };
+export const avisoDeSentenca = (p: Publicacao) => { const l = lerAto(p.doc_type || "", p.body); return l.falta && l.ato === "sentenca" && !/conclus\w*[^.;]{0,30}sentenca/.test(plano(p.body)); };
+const AVISO = "Saiu sentença";
+/** Só se sabe que saiu sentença; o resultado não está no diário. */
+export const soAviso = (r: { outcome: string; note?: string } | null | undefined) => Boolean(r && r.outcome === "andamento" && r.note?.startsWith(AVISO));
 const RELEVANTE = /denuncia|28-a|nulidade|liberdade|\bpris(?:ao|oes)\b|\bpres[oa]\b|regime|protetiva|busca e apreensao|sigilo|punibilidade|persecucao|monitora|\bpenas?\b|soltura|custodia|absolv|conden|pronunci/;
 /** A publicação decide algo que interessa? Trâmite, vista, pauta, remessa e "caráter informativo" não. */
 export function decideAlgo(nome: string, p: Publicacao): boolean {
@@ -231,7 +238,8 @@ export function decideAlgo(nome: string, p: Publicacao): boolean {
   if (dispositivoDe(p.body)) return true;
   if (!l.falta && (l.ato === "sentenca" || l.ato === "acordao")) return true;
   if (!l.falta && l.ato === "decisao" && RELEVANTE.test(plano(l.trecho))) return true;
-  return resumirProcesso(nome, [p]) !== null || desfechosEm(nome, p.class_name || "", p.body).length > 0; // na dúvida, a pessoa lê
+  const r = resumirProcesso(nome, [p]);
+  return (r !== null && !(soAviso(r) && !r.prison)) || desfechosEm(nome, p.class_name || "", p.body).length > 0; // na dúvida, a pessoa lê
 }
 
 const corta = (t: string, n: number) => { const x = t.replace(/\s+/g, " ").trim(); return x.length <= n ? x : `${x.slice(0, n).replace(/\s+\S*$/, "")}…`; };
@@ -242,7 +250,7 @@ export function resumirDecisao(nome: string, pub: Publicacao): string {
   const { o, t } = preparar(p.body); const f: string[] = [];
   const s = sentenca(nome, p);
   if (s) f.push(s.outcome === "condenado" ? `Condenou${s.penalty ? ` a ${s.penalty}` : ""}${s.regime ? `, regime ${s.regime}` : ""}` : s.outcome === "absolvido" ? "Absolveu" : s.outcome === "rejeitada" ? "Rejeitou a denúncia" : s.outcome === "punibilidade" ? "Declarou extinta a punibilidade" : "Mandou arquivar");
-  for (const e of prisoesEm(nome, p.class_name || "", p.organ || "", p.body)) if (!e.historico) f.push(e.tipo === "preventiva" && /^…?mant/i.test(e.trecho) ? "Manteve a preventiva" : PRISAO_FRASE[e.tipo]);
+  for (const e of prisoesEm(nome, p.class_name || "", p.organ || "", p.body)) if (!e.historico) f.push(e.tipo === "preventiva" && /^…?(?:mant|indefiro)/i.test(e.trecho) ? "Manteve a preventiva" : PRISAO_FRASE[e.tipo]);
   if (/\brecebo (?:integralmente )?a (?:presente )?denuncia\b/.test(t)) f.push("Recebeu a denúncia: virou réu");
   if (/\bdesmembramento\b/.test(t) && /\b(?:defiro|determino|acolho)\b[^.;]{0,90}\bdesmembramento\b/.test(t)) f.push(`Separou parte do caso em outro inquérito${/desmembramento[^.;]{0,160}organizacao criminosa/.test(t) ? ", para apurar organização criminosa" : ""}`);
   if (/\b(?:defiro|autorizo|decreto|determino)\b[^.;]{0,110}\bbusca e apreensao\b/.test(t)) f.push("Autorizou busca e apreensão");

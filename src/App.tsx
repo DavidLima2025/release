@@ -145,6 +145,7 @@ function AuthenticatedApp() {
   const openNotice = (n: Notice) => {
     setOpenInvestigationId("");
     if (n.kind === "justica") { abrirResultados(); setView("osint"); window.scrollTo({ top: 0 }); return; }
+    if (n.kind === "pje") { setView("alvos"); setTargetFocus(n.key.split(":")[1] || ""); return; } // chave: pje:<alvo>:<data>
     if (n.kind === "externo") { setView("alvos"); return; }
     const task = data.tasks.find((t) => t.id === n.demandId);
     setStatusFilter(task ? task.status : "Todas"); setView("tarefas"); window.scrollTo({ top: 0 });

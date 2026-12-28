@@ -45,6 +45,14 @@ export async function lerCasos(authorId: string): Promise<Caso[]> {
   return (data || []) as Caso[];
 }
 
+/** Processos deste alvo que já saíram no diário: esses o robô acompanha. null: sem acesso à aba Osint. */
+export async function lerNoDiario(authorId: string): Promise<Set<string> | null> {
+  const { data, error } = await supabase.from("court_findings").select("process_number").eq("author_id", authorId).eq("status", "confirmado").not("source_id", "like", "pje-%");
+  return error ? null : new Set((data || []).map((x: any) => x.process_number as string));
+}
+export const DIAS_PJE = 30;
+export const encerrado = (c: Pick<Caso, "last_move">) => /arquivado definitivamente/i.test(c.last_move);
+
 export type DocPje = { number: string; id: string; type: string; on: string; text: string; organ: string; parties: string[] };
 /** O que o ajudante copiou: a mesma lista, com as decisões dentro. */
 export function lerPacote(texto: string): { cpf: string; lista: ProcessoPje[]; docs: DocPje[]; mais: number } | null {
