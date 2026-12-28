@@ -2,6 +2,7 @@
 // Só o agendador do banco chama (segredo no cofre). Respeita o limite de consultas do CNJ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { desfechosEm, PRISAO_NOME, prisoesEm, TIPO_NOME } from "./desfecho.ts";
+import { resumirProcesso } from "./resumo.ts";
 import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -85,6 +86,18 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("notificar_segredo_ok", { p: req.headers.get("x-notificar-segredo") || "" });
   if (!ok) return json({ error: "Não autorizado." }, 401);
   const inicio = Date.now(); let feitos = 0;
+  // Primeiro os processos já na ficha com publicação nova: só leitura de texto, sem consulta ao CNJ.
+  let lidos = 0;
+  while (Date.now() - inicio < 20_000) {
+    const { data: p, error } = await admin.rpc("courts_unread");
+    if (error) { console.error("courts_unread", error.message); break; }
+    if (!p) break;
+    let row = null;
+    try { row = resumirProcesso(p.name || "", p.items); } catch (e) { console.error("resumo", String((e as Error).message).slice(0, 80)); }
+    const { error: e2 } = await admin.rpc("courts_outcome_save", { p_author: p.author, p_process: p.process, p_ids: p.items.map((x: any) => x.id), p_row: row });
+    if (e2) { console.error("courts_outcome_save", e2.message); break; }
+    lidos += 1;
+  }
   while (Date.now() - inicio < TEMPO) {
     const { data: alvo, error } = await admin.rpc("courts_next");
     if (error) { console.error("courts_next", error.message); break; }
@@ -102,5 +115,5 @@ Deno.serve(async (req) => {
       await espera(2000);
     }
   }
-  return json({ ok: true, feitos });
+  return json({ ok: true, feitos, lidos });
 });
