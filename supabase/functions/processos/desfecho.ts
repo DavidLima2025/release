@@ -129,7 +129,7 @@ export function prisoesEm(nome: string, classe: string, orgao: string, texto: st
       if (PEDIDO.test(antes.slice(-90))) continue;
       if (tipo === "descumpriu" && (/\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
       const decide = DECIDE.test(m[0]); const noFim = disp >= 0 && at >= disp && at < disp + 3500;
-      const d = t.slice(fim, fim + 60).match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
+      const d = t.slice(fim, fim + 60).split(/[.;]/)[0].match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
       const passado = PASSADO.test(antes);
       const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + 320));
       if (varios && !perto) continue; // fala de outro réu

@@ -60,7 +60,7 @@ export function SubirDecisoes({ data, notify, vinculos, fixo, label = "Subir dec
       if (!author) continue;
       const nome = `${ATO_NOME[l.ato]}${l.number ? ` ${l.number}` : ""} - ${l.file.name.replace(/\.pdf$/i, "").replace(CNJ, "").replace(/[^\p{L}\p{N} _-]+/gu, " ").trim().slice(0, 50) || "documento"}.pdf`;
       const ok = await data.uploadAuthorFile(author, new File([l.file], nome, { type: "application/pdf" }), "report", { silent: true, noAudit: true, description: `Processo judicial: ${ATO_NOME[l.ato]} ${BAIXADA}${l.number ? `, ${l.number}` : ""}` });
-      if (ok) n += 1; else falhou.push(l.key);
+      if (ok) { n += 1; if (l.number) { const { lerPdf, preencherPeloPdf } = await import("../lib/guardarProcesso"); await preencherPeloPdf(author, l.number, "", await lerPdf(l.file)).catch(() => ""); } } else falhou.push(l.key);
     }
     if (n) await data.addAudit("Decisão anexada", `Anexou ${n} documento(s) judicial(is) em ficha de alvo.`);
     setSalvando(false);
