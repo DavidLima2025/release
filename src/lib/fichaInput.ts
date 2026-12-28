@@ -1,5 +1,5 @@
 // Monta os dados da ficha do alvo (tela e PDF). Usado pela ficha individual e pelo dossiê do levantamento de inteligência.
-import { lerResultados, resumo } from "./resultados";
+import { ehProcesso, lerResultados, resumo } from "./resultados";
 import type { AppData } from "../hooks/useAppData";
 import type { InvestigationsApi } from "../hooks/useInvestigations";
 import { EXTRA_FIELDS, type Author } from "./domain";
@@ -13,7 +13,7 @@ export function fichaFacts(a: Author, data: AppData, api?: InvestigationsApi) {
   const photos = allPhotos.filter((p) => (p.category || "perfil") === "perfil");
   const photosOf = (cat: string) => allPhotos.filter((p) => (p.category || "perfil") === cat);
   const extraFilled = EXTRA_FIELDS.filter(([k]) => String(a.extra?.[k] || "").trim());
-  const reports = data.authorReports.filter((r) => r.authorId === a.id);
+  const reports = data.authorReports.filter((r) => r.authorId === a.id && !ehProcesso(r)); // processo fica na Situação judicial
   const folder = data.authorCategories.find((f) => f.id === a.categoryId)?.name || "Sem pasta";
   const canInv = Boolean(api && data.permissions.investigations);
   const linked = canInv ? api!.targets.filter((t) => t.authorId === a.id).map((t) => ({ t, inv: api!.investigations.find((i) => i.id === t.investigationId) })).filter((x) => x.inv) : [];
@@ -68,8 +68,8 @@ export async function buildFichaInput(a: Author, data: AppData, api: Investigati
     for (const p of f.photosOf(cat).slice(0, 8)) { const img = await loadImage(data.getIntelFileUrl(p.filePath)); if (img) out.push({ img: img as ReportImage, caption: p.description || "" }); }
     return out;
   };
-  // Resultados judiciais conferidos entram no PDF; sem conexão, a ficha sai sem eles.
-  const judicial = (await lerResultados(a.id).catch(() => [])).map((r) => `${resumo(r)}. Processo ${r.process_number}${r.outcome === "andamento" ? "" : r.final === "sim" ? ", transitou em julgado" : r.final === "nao" ? ", ainda cabe recurso" : ", trânsito em julgado não verificado"}.`).join(" ");
+  // Situação judicial resumida; sem conexão, a ficha sai sem ela.
+  const judicial = (await lerResultados(a.id).catch(() => [])).map((r) => `${resumo(r)}. Processo ${r.process_number}${r.final === "sim" ? ", transitou em julgado" : ""}.`).join(" ");
   const [occurrencePhotos, surveyPhotos] = await Promise.all([loadCat("ocorrencia"), loadCat("levantamento")]);
   return {
     occurrencePhotos, surveyPhotos,

@@ -18,7 +18,7 @@ export function preparar(texto: string) {
 /** Mais de um réu no texto: só vale o que está ligado ao nome do alvo. */
 const variosReus = (t: string) => /\be outros\b|\b(?:autuad|flagrantead|acusad|denunciad|investigad|sentenciad|conduzid)[oa]s\b|\breus\b/.test(t);
 /** O nome (inteiro, ou primeiro e último) aparece no trecho? */
-function citaNome(nome: string, trecho: string) {
+export function citaNome(nome: string, trecho: string) {
   const p = plano(nome).replace(/[^a-z ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !/^(de|da|do|das|dos)$/.test(w));
   if (p.length < 2) return false;
   const liga = "(?:\\s+(?:de|da|do|das|dos|e))*\\s+";
@@ -98,7 +98,7 @@ export const PRISAO_NOME: Record<TipoPrisao, string> = { preventiva: "Prisão pr
 export type EventoPrisao = { tipo: TipoPrisao; trecho: string; data: string; custodia: boolean; perto: boolean; historico: boolean };
 const PRISOES: [TipoPrisao, RegExp][] = [
   ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o(?! de)|ou|ada|ando)\b[^.;]{0,30}\b(?:prisao preventiva|prisoes preventivas)|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|prisoes|custodia|preventivas?)\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
-  ["solto", /\bconced(?:o|eu|ida|endo)\b[^.;]{0,30}\bliberdade provisoria|\bexpe\w+[^.;]{0,40}\balvara de soltura|\balvara de soltura (?:ja |clausulado |devidamente )?(?:foi|expedido|cumprido)|\brevog(?:o|ou|ada|ando)\b[^.;]{0,25}\b(?:prisao|custodia)\b|\brelax(?:o|ou|ada|ando)\b[^.;]{0,20}\b(?:prisao|flagrante)\b|\b(?:posto|colocad[oa]) em liberdade\b/g],
+  ["solto", /\bconced(?:o|eu|ida|endo)\b[^.;]{0,30}\bliberdade provisoria|\bexp(?:eca|eco|edid|ediu|edi-se)[^.;]{0,120}\balvara(?:s|\(s\))? de soltura|\balvara de soltura (?:ja |clausulado |devidamente )?(?:foi|expedido|cumprido)|\brevog(?:o|ou|ada|ando)\b[^.;]{0,25}\b(?:prisao|custodia)\b|\brelax(?:o|ou|ada|ando)\b[^.;]{0,20}\b(?:prisao|flagrante)\b|\b(?:posto|colocad[oa]) em liberdade\b/g],
   ["retirada", /\b(?:expirad\w+|revog(?:o|ou|ada)|retirada|dispens(?:o|ou|ada)|cessad\w+)\b[^.;]{0,60}(?:monitora(?:cao|mento) eletronic|tornozeleira)/g],
   ["descumpriu", /\bdescumpr\w+[^.;]{0,70}(?:monitora(?:cao|mento)|tornozeleira|medidas? cautelar|medida protetiva)|\bincidentes? informad\w+[^.;]{0,80}monitoramento/g],
   ["tornozeleira", /\b(?:imp(?:onho|os|osta|ostas)|fix(?:o|ou|ada)|aplic(?:o|ou|ada)|determino|mediante|substitu\w+|cautelar\w*|seguintes medidas|cumprimento)\b[^.]{0,260}?(?:monitora(?:cao|mento) eletronic|tornozeleira)|\bmonitora(?:cao|mento) eletronic\w* pelo prazo|\bcentral de monitoramento eletronico/g],

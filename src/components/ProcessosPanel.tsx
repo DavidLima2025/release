@@ -5,8 +5,8 @@ import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "../lib/report/model";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
-import { DESFECHOS, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, TIPO_NOME, type TipoPrisao, type Indicio, type Resultado, type TipoDesfecho } from "../lib/resultados";
-import { ListaPrisoes, ResultadoModal, type PrisaoLida, type Registro } from "./ResultadoJudicial";
+import { desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
+import { LinhasResultado, ListaPrisoes, type PrisaoLida } from "./ResultadoJudicial";
 import { BAIXADA, SubirDecisoes, type Vinculo } from "./SubirDecisoes";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
@@ -15,7 +15,7 @@ import { Input, Select } from "./ui/input";
 type Busca = { author_id: string; status: "fila" | "buscando" | "pronto" | "erro" | "sem_dados"; all_courts: boolean; searched_at: string | null; used_cpf: boolean; used_name: boolean; total_name: number | null; found: number; error: string | null };
 type Match = "cpf" | "dados" | "nome" | "diverge";
 type Achado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: Match; match_notes: string[]; status: "novo" | "confirmado"; body: string; lido: Leitura };
-type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; desf: Indicio[]; pris: PrisaoLida[]; ultima: string; resultado?: Resultado };
+type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; resumo: Resumo | Resultado | null; talvez: string[]; pris: PrisaoLida[]; ultima: string; resultado?: Resultado };
 
 const PJE = "https://pje-consulta-publica.tjmg.jus.br/";
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,status";
@@ -41,7 +41,8 @@ async function todas<T>(tabela: string, colunas: string, novo = false): Promise<
   }
 }
 
-type Filtro = TipoDesfecho | TipoPrisao | "custodia" | "registrar" | "";
+type Filtro = TipoDesfecho | TipoPrisao | "custodia" | "ler" | "";
+const DE: Record<TipoDesfecho, Desfecho> = { condenacao: "condenado", absolvicao: "absolvido", rejeicao: "rejeitada", punibilidade: "punibilidade", arquivamento: "arquivado" };
 type Tipo = "decisoes" | "falta" | "outros" | "";
 /** Busca os alvos no Diário de Justiça Eletrônico Nacional. O servidor trabalha sozinho; aqui se escolhe quem buscar e se confere o que achou. */
 export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "resultados"; data: AppData; notify: (text: string, tone?: any) => void }) {
@@ -57,7 +58,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
   const [desfecho, setDesfecho] = useState<Filtro>("");
   const res = modo === "resultados";
   const [resultados, setResultados] = useState<Resultado[]>([]);
-  const [registro, setRegistro] = useState<Registro | null>(null);
+  const resumos = useRef(new Map<string, { rz: Resumo | null; tipos: string[] }>());
   const textos = useRef(new Map<string, string>()); // texto não muda: baixa uma vez só
   const [limite, setLimite] = useState(30);
   const [busy, setBusy] = useState("");
@@ -138,29 +139,27 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
       const baixou = data.authorReports.some((r) => r.authorId === best.author_id && r.description.includes(BAIXADA) && r.description.includes(best.process_number));
       const falta = baixou ? [] : items.filter((x) => x.lido.falta);
       const resultado = feitos.get(key);
-      // Um trecho por tipo; o mais útil é o que cita o nome do alvo e traz a pena.
-      const melhores = new Map<TipoDesfecho, Indicio>();
-      for (const x of todos) for (const d of desfechosEm(nome.get(x.author_id)!, x.class_name, x.body)) {
-        const v = melhores.get(d.tipo); const peso = (k: Indicio) => Number(k.perto) * 2 + Number(Boolean(k.pena));
-        if (!v || peso(d) > peso(v)) melhores.set(d.tipo, d);
-      }
-      const desf = [...melhores.values()];
+      // Texto não muda: lê cada processo uma vez só.
+      const dono = nome.get(best.author_id)!; const chave = `${dono}|${todos.map((x) => x.id).join()}`;
+      let lidoP = resumos.current.get(chave);
+      if (!lidoP) { const rz = resumirProcesso(dono, todos); lidoP = { rz, tipos: !rz || rz.outcome === "andamento" ? [...new Set(todos.flatMap((x) => desfechosEm(dono, x.class_name, x.body).map((d) => TIPO_NOME[d.tipo].toLowerCase())))] : [] }; resumos.current.set(chave, lidoP); }
+      const resumo = resultado || lidoP.rz; const talvez = resultado && resultado.outcome !== "andamento" ? [] : lidoP.tipos;
       const vistosP = new Set<string>();
       const pris = todos.flatMap((x) => prisoesEm(nome.get(x.author_id)!, x.class_name, x.organ, x.body).map((e) => ({ ...e, publicado: x.published_on || "" })))
         .sort((x, y) => (y.data || y.publicado).localeCompare(x.data || x.publicado))
         .filter((e) => { const k = `${e.tipo}|${e.data || e.publicado}`; if (vistosP.has(k)) return false; vistosP.add(k); return true; });
       // Já está na ficha e não falta nada: some da lista.
-      if (!novos.length && !falta.length && !desf.length && !pris.length && !resultado) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, desf, pris, ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
+      if (!novos.length && !falta.length && !resumo && !talvez.length && !pris.length) continue;
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, resumo, talvez, pris, ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
         decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
     return out.sort((x, y) => Number(x.guardado) - Number(y.guardado) || ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match) || x.name.localeCompare(y.name, "pt-BR") || (y.items[0].published_on || "").localeCompare(x.items[0].published_on || ""));
   }, [achados, data.authors, data.authorReports, resultados]);
   const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
-  const doDesfecho = (p: Processo, d: Filtro) => (d === "registrar" ? p.guardado && p.desf.length > 0 && !p.resultado : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : !d || p.desf.some((x) => x.tipo === d) || (d === "condenacao" ? p.resultado?.outcome === "condenado" : d === "absolvicao" ? p.resultado?.outcome === "absolvido" : d === "rejeicao" ? p.resultado?.outcome === "rejeitada" : d === "punibilidade" ? p.resultado?.outcome === "punibilidade" : p.resultado?.outcome === "arquivado"));
+  const doDesfecho = (p: Processo, d: Filtro) => (!d || (d === "ler" ? p.talvez.length > 0 : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : p.resumo?.outcome === DE[d as TipoDesfecho]));
   // Aba de resultados: tudo que indica o fim do processo, o mais recente primeiro; quem é certamente o alvo antes de possível homônimo.
-  const comDesfecho = processos.filter((p) => p.desf.length || p.pris.length || p.resultado).sort((x, y) => Number(y.guardado || y.mesmo) - Number(x.guardado || x.mesmo) || y.ultima.localeCompare(x.ultima));
+  const comDesfecho = processos.filter((p) => p.resumo || p.talvez.length || p.pris.length).sort((x, y) => Number(y.guardado || y.mesmo) - Number(x.guardado || x.mesmo) || y.ultima.localeCompare(x.ultima));
   const deTipo = res ? comDesfecho.filter((p) => doDesfecho(p, desfecho)) : processos.filter((p) => doTipo(p, tipo));
   const conta = (k: Match) => deTipo.filter((p) => p.match === k).length;
   const vistos = deTipo.filter((p) => !filtro || p.match === filtro);
@@ -202,8 +201,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
     setBusy("");
     if (!ok) { notify("Não foi possível guardar. Tente de novo.", "error"); return; }
     await data.addAudit("Processo anexado", `Anexou o processo ${p.number} no card: ${p.name}.`);
-    if (p.desf.length) setRegistro(registroDe(p));
-    notify("Processo colocado na ficha do alvo.");
+    notify("Processo colocado na ficha. O resumo aparece lá em até 1 minuto.");
   }
   const parou = useRef(false); // falhou: não fica tentando sem parar
   useEffect(() => {
@@ -225,7 +223,6 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
       await load(); setBusy("");
     })();
   }, [ready, automaticos.length, busy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const registroDe = (p: Processo): Registro => ({ authorId: p.authorId, name: p.name, number: p.number, court: p.items[0].organ || "", indicio: p.desf[0] || null });
   async function descartar(p: Processo) {
     setBusy(p.key);
     const ids = new Set(p.items.map((i) => i.id));
@@ -247,7 +244,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
 
   return (
     <div className="space-y-4">
-      {res && <p className="text-sm text-pm-muted">Processos em que o texto indica condenação, absolvição, denúncia rejeitada, arquivamento, prisão preventiva, soltura ou tornozeleira. Decisão nova de alvo com CPF igual, ou de processo que já está na ficha, avisa no sino.</p>}
+      {res && <p className="text-sm text-pm-muted">Condenação, absolvição e prisão lidas nas decisões. O que já está na ficha aparece resumido na Situação judicial do alvo. Decisão nova avisa no sino.</p>}
       {!res && canEdit && <Card><CardContent className="space-y-3 p-4">
         <div>
           <h2 className="font-bold">Buscar processos dos alvos</h2>
@@ -278,7 +275,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
 
       {(res ? comDesfecho.length : processos.length) > 0 && <>
         {res && <div role="group" aria-label="Resultado" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-          {([["", "Todos"], ...Object.entries(TIPO_NOME), ...Object.entries(PRISAO_NOME), ["custodia", "Audiência de custódia"], ["registrar", "Falta registrar"]] as [Filtro, string][]).map(([k, l]) => [k, l, comDesfecho.filter((p) => doDesfecho(p, k)).length] as const).filter(([k, , n]) => n || !k).map(([k, l, n]) => (
+          {([["", "Todos"], ...Object.entries(TIPO_NOME), ...Object.entries(PRISAO_NOME), ["custodia", "Audiência de custódia"], ["ler", "Precisa ler"]] as [Filtro, string][]).map(([k, l]) => [k, l, comDesfecho.filter((p) => doDesfecho(p, k)).length] as const).filter(([k, , n]) => n || !k).map(([k, l, n]) => (
             <button key={k} type="button" aria-pressed={desfecho === k} onClick={() => { setDesfecho(k); setFiltro(""); setLimite(30); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${desfecho === k ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white text-pm-ink"}`}>{l} <span className="opacity-70">{n}</span></button>
           ))}
         </div>}
@@ -293,18 +290,17 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
           ))}
         </div>
         <div className="flex gap-2 rounded-sm border border-status-late/30 bg-status-late/5 p-3 text-xs"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-late" /><p><b>Cuidado com homônimos.</b> Quando só o nome confere, leia o texto antes de confirmar. Ser citado num processo não quer dizer condenação.</p></div>
-        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar(p)} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} onResult={() => setRegistro(registroDe(p))} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
+        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar(p)} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
           {!vistos.length && <p className="rounded-sm border border-pm-line bg-white p-5 text-center text-sm text-pm-muted">Nada nesta lista. Veja as outras acima.</p>}</div>
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
-      <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={() => { notify("Resultado salvo na ficha do alvo."); load(); }} />
       {res ? !comDesfecho.length && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">Nada encontrado até agora.</CardContent></Card> : !processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
     </div>
   );
 }
 
-function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult, upload }: { p: Processo; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; onResult: () => void; upload: ReactNode }) {
+function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }: { p: Processo; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; upload: ReactNode }) {
   const [open, setOpen] = useState(false);
   const f = p.items[0]; const mine = busy === p.key;
   const outros = p.items.filter((i) => !p.decisoes.includes(i));
@@ -319,14 +315,10 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult
         <span className={`rounded-sm px-2 py-1 text-xs font-bold ${p.guardado ? "bg-pm-black text-white" : SELO[p.match][1]}`}>{p.guardado ? "Já na ficha" : SELO[p.match][0]}</span>
       </div>
       {!p.guardado && <p className="text-xs text-pm-muted">{p.notes.join(". ")}.{p.match === "nome" && total && total > 100 ? ` O diário tem ${total.toLocaleString("pt-BR")} publicações com esse nome; vieram as 100 mais recentes.` : ""}</p>}
-      {p.resultado && <p className="text-sm"><b>Resultado registrado:</b> {DESFECHOS[p.resultado.outcome]}.</p>}
-      {!p.resultado && p.desf.map((d) => <div key={d.tipo} className="rounded-sm border-2 border-pm-gold bg-pm-gold-light/40 p-3">
-        <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-5 w-5 shrink-0" />{d.tipo === "condenacao" ? "Possível condenação criminal" : `O texto indica: ${TIPO_NOME[d.tipo].toLowerCase()}`}</p>
-        <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{d.trecho}</p>
-        <p className="mt-1 text-xs font-bold">{d.perto ? "O nome do alvo aparece perto deste trecho." : "O nome do alvo não aparece perto. Pode ser de outro réu."}</p>
-      </div>)}
-      {p.pris.length > 0 && <ListaPrisoes eventos={p.pris} />}
-      {!p.resultado && !p.desf.length && p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
+      {p.resumo && <div className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3"><LinhasResultado r={{ note: "", ...p.resumo }} /></div>}
+      {p.talvez.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-line p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-pm-gold-dark" /><span>O texto cita {p.talvez.join(", ")}, mas não deixa claro se é deste alvo. Leia a decisão.</span></p>}
+      {!p.guardado && p.pris.length > 0 && <ListaPrisoes eventos={p.pris} />}
+      {!p.resumo && !p.talvez.length && p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
       {p.decisoes.map((i) => <Decisao key={i.id} i={i} />)}
       {outros.length > 0 && <>
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="pm-tap inline-flex items-center gap-1 text-sm font-bold underline-offset-2 hover:underline"><ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />{outros.length === 1 ? "Ver 1 despacho ou aviso" : `Ver ${outros.length} despachos e avisos`}</button>
@@ -340,7 +332,6 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult
         {canEdit && !p.guardado && <Button size="sm" variant="gold" disabled={Boolean(busy)} onClick={onConfirm}>{mine ? <Loader2 className="animate-spin" /> : <Check />}É este alvo, pôr na ficha</Button>}
         {canEdit && !p.guardado && <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={onDiscard}><Trash2 />Não é este alvo</Button>}
         <Button size="sm" variant="outline" onClick={onOpen}><ExternalLink />{p.falta.length ? "Baixar no tribunal" : "Conferir no tribunal"}</Button>
-        {canEdit && p.guardado && p.desf.length > 0 && !p.resultado && <Button size="sm" variant="gold" onClick={onResult}><Gavel />Registrar o resultado</Button>}
         {upload}
       </div>
     </CardContent></Card>
