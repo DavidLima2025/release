@@ -15,7 +15,7 @@ import { Input, Select } from "./ui/input";
 type Busca = { author_id: string; status: "fila" | "buscando" | "pronto" | "erro" | "sem_dados"; all_courts: boolean; searched_at: string | null; used_cpf: boolean; used_name: boolean; total_name: number | null; found: number; error: string | null };
 type Match = "cpf" | "dados" | "nome" | "diverge";
 type Achado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: Match; match_notes: string[]; status: "novo" | "confirmado"; body: string; lido: Leitura };
-type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; resumo: Resumo | Resultado | null; talvez: string[]; pris: PrisaoLida[]; ultima: string; resultado?: Resultado };
+type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; todos: Achado[]; resumo: Resumo | Resultado | null; talvez: string[]; pris: PrisaoLida[]; ultima: string; resultado?: Resultado };
 
 const PJE = "https://pje-consulta-publica.tjmg.jus.br/";
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,status";
@@ -29,56 +29,81 @@ const dia = (d: string | null) => (d ? d.slice(0, 10).split("-").reverse().join(
 const frase = (s: string) => { const t = (s || "").toLocaleLowerCase("pt-BR"); return t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1); };
 const palavras = (n: string) => n.split(/\s+/).filter((w) => w.length > 1 && !/^(de|da|do|das|dos|e)$/i.test(w)).length;
 
-async function todas<T>(tabela: string, colunas: string, novo = false): Promise<T[]> {
+/** Lê uma tabela inteira, mil linhas por vez. */
+async function todas<T>(monta: () => any): Promise<T[]> {
   const out: T[] = [];
   for (let i = 0; ; i += 1000) {
-    let q = supabase.from(tabela).select(colunas).range(i, i + 999);
-    q = novo ? q.in("status", ["novo", "confirmado"]).order("published_on", { ascending: false }).order("id") : q.order("author_id");
-    const { data, error } = await q;
+    const { data, error } = await monta().range(i, i + 999);
     if (error) throw error;
     out.push(...((data || []) as T[]));
     if (!data || data.length < 1000) return out;
   }
 }
+const achadosDe = () => supabase.from("court_findings").select(`${COLS},body`).order("id");
+const comLeitura = (l: Achado[]) => l.map((x) => ({ ...x, body: x.body || "", lido: lerAto(x.doc_type, x.body || "") }));
+/** O que é certo: já na ficha, CPF igual ou dados iguais, e o que chegou de novo nesses mesmos processos. Poucas centenas. */
+async function lerCertos() {
+  const [conf, novos] = await Promise.all([todas<Achado>(() => achadosDe().eq("status", "confirmado")), todas<Achado>(() => achadosDe().eq("status", "novo").in("match", ["cpf", "dados"]))]);
+  const nums = [...new Set([...conf, ...novos].map((x) => x.process_number))];
+  const partes = Array.from({ length: Math.ceil(nums.length / 100) }, (_, i) => nums.slice(i * 100, i * 100 + 100));
+  const mais = (await Promise.all(partes.map((n) => todas<Achado>(() => achadosDe().eq("status", "novo").eq("match", "nome").in("process_number", n))))).flat();
+  const meus = new Set([...conf, ...novos].map((x) => `${x.author_id}|${x.process_number}`));
+  return comLeitura([...conf, ...novos, ...mais.filter((x) => meus.has(`${x.author_id}|${x.process_number}`))]);
+}
+/** Só o nome confere: milhares de publicações, quase tudo homônimo. Só baixa quando a pessoa pede. */
+async function lerHomonimos(total: number) {
+  const pag = Array.from({ length: Math.max(1, Math.ceil(total / 1000)) }, (_, i) => i);
+  const l = await Promise.all(pag.map(async (i) => { const { data, error } = await achadosDe().eq("status", "novo").eq("match", "nome").range(i * 1000, i * 1000 + 999); if (error) throw error; return (data || []) as unknown as Achado[]; }));
+  return comLeitura(l.flat());
+}
+/** Guardado só na memória desta aba do navegador: trocar de aba no site não baixa tudo de novo. */
+type Memoria = { user: string; buscas: Record<string, Busca>; certos: Achado[]; homonimos: Achado[] | null; nHomonimos: number; resultados: Resultado[] };
+let memoria: Memoria | null = null;
 
 type Filtro = TipoDesfecho | TipoPrisao | "custodia" | "ler" | "";
 const DE: Record<TipoDesfecho, Desfecho> = { condenacao: "condenado", absolvicao: "absolvido", rejeicao: "rejeitada", punibilidade: "punibilidade", arquivamento: "arquivado" };
 type Tipo = "decisoes" | "falta" | "outros" | "";
 /** Busca os alvos no Diário de Justiça Eletrônico Nacional. O servidor trabalha sozinho; aqui se escolhe quem buscar e se confere o que achou. */
-export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "resultados"; data: AppData; notify: (text: string, tone?: any) => void }) {
+export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAuthor: (id: string) => void; modo: "processos" | "resultados"; data: AppData; notify: (text: string, tone?: any) => void }) {
   const canEdit = data.permissions.edit;
-  const [buscas, setBuscas] = useState<Record<string, Busca>>({});
-  const [achados, setAchados] = useState<Achado[]>([]);
-  const [ready, setReady] = useState(false);
+  const user = data.currentUser?.id || "";
+  const antes = memoria?.user === user ? memoria : null;
+  const [buscas, setBuscas] = useState<Record<string, Busca>>(antes?.buscas || {});
+  const [certos, setCertos] = useState<Achado[]>(antes?.certos || []);
+  const [homonimos, setHomonimos] = useState<Achado[] | null>(antes?.homonimos || null);
+  const [nHomonimos, setNHomonimos] = useState(antes?.nHomonimos || 0);
+  const [ready, setReady] = useState(Boolean(antes));
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState(""); const [pasta, setPasta] = useState(""); const [situacao, setSituacao] = useState(""); const [quando, setQuando] = useState("nunca");
   const [todosTribunais, setTodosTribunais] = useState(false);
   const [filtro, setFiltro] = useState<Match | "">("");
   const [tipo, setTipo] = useState<Tipo>("decisoes");
   const [desfecho, setDesfecho] = useState<Filtro>("");
-  const res = modo === "resultados";
-  const [resultados, setResultados] = useState<Resultado[]>([]);
-  const resumos = useRef(new Map<string, { rz: Resumo | null; tipos: string[] }>());
-  const textos = useRef(new Map<string, string>()); // texto não muda: baixa uma vez só
+  const [resultados, setResultados] = useState<Resultado[]>(antes?.resultados || []);
+  const resumos = useRef(new Map<string, { rz: Resumo | null; tipos: string[]; pris: PrisaoLida[] }>());
   const [limite, setLimite] = useState(30);
   const [busy, setBusy] = useState("");
 
+  const res = modo === "resultados";
+  // Tela de resultados: só o que é certo. Na de processos entram os homônimos, se a pessoa pediu.
+  const achados = useMemo(() => { if (res || !homonimos) return certos; const ja = new Set(certos.map((x) => x.id)); return [...certos, ...homonimos.filter((x) => !ja.has(x.id))]; }, [res, certos, homonimos]);
+
   const load = useCallback(async () => {
     try {
-      const [b, a, rs] = await Promise.all([todas<Busca>("court_searches", "author_id,status,all_courts,searched_at,used_cpf,used_name,total_name,found,error"), todas<Achado>("court_findings", COLS, true), lerResultados()]);
-      setResultados(rs);
-      const novos = a.filter((x) => !textos.current.has(x.id)).map((x) => x.id);
-      const partes = Array.from({ length: Math.ceil(novos.length / 80) }, (_, i) => novos.slice(i * 80, i * 80 + 80));
-      for (let i = 0; i < partes.length; i += 4) await Promise.all(partes.slice(i, i + 4).map(async (ids) => {
-        const { data: rows, error } = await supabase.from("court_findings").select("id,body").in("id", ids);
-        if (error) throw error;
-        (rows || []).forEach((r: any) => textos.current.set(r.id, r.body || ""));
-      }));
-      setBuscas(Object.fromEntries(b.map((x) => [x.author_id, x])));
-      setAchados(a.map((x) => { const body = textos.current.get(x.id) || ""; return { ...x, body, lido: lerAto(x.doc_type, body) }; })); setFailed(false);
-    } catch (e) { console.error(e); setFailed(true); } finally { setReady(true); }
+      const [b, a, rs, n] = await Promise.all([
+        todas<Busca>(() => supabase.from("court_searches").select("author_id,status,all_courts,searched_at,used_cpf,used_name,total_name,found,error").order("author_id")),
+        lerCertos(), lerResultados(), supabase.from("court_findings").select("id", { count: "exact", head: true }).eq("status", "novo").eq("match", "nome")]);
+      setBuscas(Object.fromEntries(b.map((x) => [x.author_id, x]))); setCertos(a); setResultados(rs); setNHomonimos(n.count || 0); setFailed(false);
+    } catch (e) { console.error(e); setFailed(!memoria); } finally { setReady(true); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (ready && !failed) memoria = { user, buscas, certos, homonimos, nHomonimos, resultados }; }, [ready, failed, user, buscas, certos, homonimos, nHomonimos, resultados]);
+  const muda = (f: (l: Achado[]) => Achado[]) => { setCertos(f); setHomonimos((l) => l && f(l)); };
+  async function verHomonimos() {
+    setBusy("homonimos");
+    try { setHomonimos(await lerHomonimos(nHomonimos)); setTipo("decisoes"); setFiltro("nome"); setLimite(30); } catch (e) { console.error(e); notify("Não foi possível carregar a lista. Tente de novo.", "error"); }
+    setBusy("");
+  }
 
   const lista = Object.values(buscas);
   const naFila = lista.filter((b) => b.status === "fila" || b.status === "buscando").length;
@@ -139,27 +164,32 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
       const baixou = data.authorReports.some((r) => r.authorId === best.author_id && r.description.includes(BAIXADA) && r.description.includes(best.process_number));
       const falta = baixou ? [] : items.filter((x) => x.lido.falta);
       const resultado = feitos.get(key);
-      // Texto não muda: lê cada processo uma vez só.
-      const dono = nome.get(best.author_id)!; const chave = `${dono}|${todos.map((x) => x.id).join()}`;
-      let lidoP = resumos.current.get(chave);
-      if (!lidoP) { const rz = resumirProcesso(dono, todos); lidoP = { rz, tipos: !rz || rz.outcome === "andamento" ? [...new Set(todos.flatMap((x) => desfechosEm(dono, x.class_name, x.body).map((d) => TIPO_NOME[d.tipo].toLowerCase())))] : [] }; resumos.current.set(chave, lidoP); }
-      const resumo = resultado || lidoP.rz; const talvez = resultado && resultado.outcome !== "andamento" ? [] : lidoP.tipos;
-      const vistosP = new Set<string>();
-      const pris = todos.flatMap((x) => prisoesEm(nome.get(x.author_id)!, x.class_name, x.organ, x.body).map((e) => ({ ...e, publicado: x.published_on || "" })))
-        .sort((x, y) => (y.data || y.publicado).localeCompare(x.data || x.publicado))
-        .filter((e) => { const k = `${e.tipo}|${e.data || e.publicado}`; if (vistosP.has(k)) return false; vistosP.add(k); return true; });
-      // Já está na ficha e não falta nada: some da lista.
-      if (!novos.length && !falta.length && !resumo && !talvez.length && !pris.length) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, resumo, talvez, pris, ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
+      // Já está na ficha e não falta nada: some da lista de conferir.
+      if (!res && !novos.length && !falta.length) continue;
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, todos, resumo: resultado || null, talvez: [], pris: [], ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
         decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
     return out.sort((x, y) => Number(x.guardado) - Number(y.guardado) || ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match) || x.name.localeCompare(y.name, "pt-BR") || (y.items[0].published_on || "").localeCompare(x.items[0].published_on || ""));
-  }, [achados, data.authors, data.authorReports, resultados]);
+  }, [achados, data.authors, data.authorReports, resultados, res]);
+  /** Lê as decisões de um processo, uma vez só. Na lista de conferir, só dos que estão à vista. */
+  const leia = (p: Processo): Processo => {
+    const chave = `${p.name}|${p.todos.map((x) => x.id).join()}`;
+    let l = resumos.current.get(chave);
+    if (!l) {
+      const rz = resumirProcesso(p.name, p.todos); const vistos = new Set<string>();
+      const tipos = !rz || rz.outcome === "andamento" ? [...new Set(p.todos.flatMap((x) => desfechosEm(p.name, x.class_name, x.body).map((d) => TIPO_NOME[d.tipo].toLowerCase())))] : [];
+      const pris = p.todos.flatMap((x) => prisoesEm(p.name, x.class_name, x.organ, x.body).map((e) => ({ ...e, publicado: x.published_on || "" })))
+        .sort((x, y) => (y.data || y.publicado).localeCompare(x.data || x.publicado))
+        .filter((e) => { const k = `${e.tipo}|${e.data || e.publicado}`; if (vistos.has(k)) return false; vistos.add(k); return true; });
+      l = { rz, tipos, pris }; resumos.current.set(chave, l);
+    }
+    return { ...p, resumo: p.resultado || l.rz, talvez: p.resultado && p.resultado.outcome !== "andamento" ? [] : l.tipos, pris: l.pris };
+  };
   const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
   const doDesfecho = (p: Processo, d: Filtro) => (!d || (d === "ler" ? p.talvez.length > 0 : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : p.resumo?.outcome === DE[d as TipoDesfecho]));
-  // Aba de resultados: tudo que indica o fim do processo, o mais recente primeiro; quem é certamente o alvo antes de possível homônimo.
-  const comDesfecho = processos.filter((p) => p.resumo || p.talvez.length || p.pris.length).sort((x, y) => Number(y.guardado || y.mesmo) - Number(x.guardado || x.mesmo) || y.ultima.localeCompare(x.ultima));
+  // Aba de resultados: só quem é certamente o alvo (já na ficha ou CPF igual), o mais recente primeiro.
+  const comDesfecho = useMemo(() => (res ? processos.filter((p) => p.guardado || p.mesmo).map(leia).filter((p) => p.resumo || p.talvez.length || p.pris.length).sort((x, y) => y.ultima.localeCompare(x.ultima)) : []), [res, processos]); // eslint-disable-line react-hooks/exhaustive-deps
   const deTipo = res ? comDesfecho.filter((p) => doDesfecho(p, desfecho)) : processos.filter((p) => doTipo(p, tipo));
   const conta = (k: Match) => deTipo.filter((p) => p.match === k).length;
   const vistos = deTipo.filter((p) => !filtro || p.match === filtro);
@@ -192,7 +222,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
     const { error: e2 } = await supabase.rpc("courts_decide", { p_ids: p.items.map((i) => i.id), p_confirm: true });
     if (e2) return false;
     const ids = new Set(p.items.map((i) => i.id));
-    setAchados((l) => l.map((x) => (ids.has(x.id) ? { ...x, status: "confirmado" as const } : x)));
+    muda((l) => l.map((x) => (ids.has(x.id) ? { ...x, status: "confirmado" as const } : x)));
     return true;
   }
   async function confirmar(p: Processo) {
@@ -227,7 +257,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
     setBusy(p.key);
     const ids = new Set(p.items.map((i) => i.id));
     const { error } = await supabase.rpc("courts_decide", { p_ids: [...ids], p_confirm: false });
-    if (error) notify("Não foi possível descartar.", "error"); else setAchados((l) => l.filter((x) => !ids.has(x.id)));
+    if (error) notify("Não foi possível descartar.", "error"); else muda((l) => l.filter((x) => !ids.has(x.id)));
     setBusy("");
   }
   async function abrirTribunal(p: Processo) {
@@ -238,13 +268,14 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
     try { await navigator.clipboard.writeText(p.number); notify(pje ? "Número copiado. Cole no campo Processo do PJe." : "Número do processo copiado."); } catch { notify(`Procure pelo processo ${p.number}.`); }
   }
 
+  const abrir = (p: Processo) => onOpenAuthor(p.authorId);
   if (!ready) return <div className="flex items-center gap-3 py-16 text-pm-muted"><Loader2 className="h-5 w-5 animate-spin" />Carregando buscas…</div>;
   if (failed) return <Card><CardContent className="space-y-3 p-4"><p className="font-bold">Não foi possível abrir as buscas.</p><Button variant="outline" onClick={load}>Tentar de novo</Button></CardContent></Card>;
   const prontos = lista.filter((b) => b.searched_at).length; const erros = lista.filter((b) => b.status === "erro").length; const semDados = lista.filter((b) => b.status === "sem_dados").length;
 
   return (
     <div className="space-y-4">
-      {res && <p className="text-sm text-pm-muted">Condenação, absolvição e prisão lidas nas decisões. O que já está na ficha aparece resumido na Situação judicial do alvo. Decisão nova avisa no sino.</p>}
+      {res && <p className="text-sm text-pm-muted">Condenação, absolvição e prisão lidas nas decisões. Só entra quem é certamente o alvo: CPF igual ou processo já confirmado na ficha. Toque no nome para abrir a ficha.</p>}
       {!res && canEdit && <Card><CardContent className="space-y-3 p-4">
         <div>
           <h2 className="font-bold">Buscar processos dos alvos</h2>
@@ -273,6 +304,8 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
       {!res && lista.length > 0 && <p className="text-xs text-pm-muted">{prontos} consultado(s){semDados ? `, ${semDados} sem CPF nem nome completo` : ""}{erros ? `, ${erros} com falha` : ""}. {paraConferir.length} processo(s) para conferir.</p>}
       {!res && canEdit && lista.length > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Baixou decisões no site do tribunal?</p><p className="text-sm text-pm-muted">Envie todos os PDFs de uma vez. O site lê o número do processo e indica a ficha certa.</p></div><SubirDecisoes data={data} notify={notify} vinculos={vinculos} /></CardContent></Card>}
 
+      {!res && !homonimos && nHomonimos > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Possíveis homônimos</p><p className="text-sm text-pm-muted">{nHomonimos.toLocaleString("pt-BR")} publicações em que só o nome confere. A maioria é de outra pessoa.</p></div><Button variant="outline" disabled={Boolean(busy)} onClick={verHomonimos}>{busy === "homonimos" && <Loader2 className="animate-spin" />}{busy === "homonimos" ? "Carregando…" : "Ver a lista"}</Button></CardContent></Card>}
+
       {(res ? comDesfecho.length : processos.length) > 0 && <>
         {res && <div role="group" aria-label="Resultado" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
           {([["", "Todos"], ...Object.entries(TIPO_NOME), ...Object.entries(PRISAO_NOME), ["custodia", "Audiência de custódia"], ["ler", "Precisa ler"]] as [Filtro, string][]).map(([k, l]) => [k, l, comDesfecho.filter((p) => doDesfecho(p, k)).length] as const).filter(([k, , n]) => n || !k).map(([k, l, n]) => (
@@ -284,13 +317,13 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
             <button key={k} type="button" aria-pressed={tipo === k} onClick={() => { setTipo(k); setFiltro(""); setLimite(30); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${tipo === k ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white text-pm-ink"}`}>{l} <span className="opacity-70">{processos.filter((p) => doTipo(p, k)).length}</span></button>
           ))}
         </div>}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {!res && <div className="flex flex-wrap items-center gap-1.5">
           {([["", `Qualquer ${deTipo.length}`], ...ORDEM.filter(conta).map((k) => [k, `${SELO[k][0]} ${conta(k)}`])] as [Match | "", string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={filtro === k} onClick={() => { setFiltro(k); setLimite(30); }} className={`pm-tap rounded-sm border px-2.5 py-1.5 text-xs font-bold ${filtro === k ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{l}</button>
           ))}
-        </div>
-        <div className="flex gap-2 rounded-sm border border-status-late/30 bg-status-late/5 p-3 text-xs"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-late" /><p><b>Cuidado com homônimos.</b> Quando só o nome confere, leia o texto antes de confirmar. Ser citado num processo não quer dizer condenação.</p></div>
-        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar(p)} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
+        </div>}
+        {!res && homonimos && <div className="flex gap-2 rounded-sm border border-status-late/30 bg-status-late/5 p-3 text-xs"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-late" /><p><b>Cuidado com homônimos.</b> Quando só o nome confere, leia o texto antes de confirmar. Ser citado num processo não quer dizer condenação.</p></div>}
+        <div className="space-y-2">{vistos.slice(0, limite).map((p) => (res ? p : leia(p))).map((p) => <Linha key={p.key} p={p} onName={() => abrir(p)} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar(p)} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
           {!vistos.length && <p className="rounded-sm border border-pm-line bg-white p-5 text-center text-sm text-pm-muted">Nada nesta lista. Veja as outras acima.</p>}</div>
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
@@ -300,7 +333,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
   );
 }
 
-function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }: { p: Processo; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; upload: ReactNode }) {
+function Linha({ p, onName, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }: { p: Processo; onName: () => void; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; upload: ReactNode }) {
   const [open, setOpen] = useState(false);
   const f = p.items[0]; const mine = busy === p.key;
   const outros = p.items.filter((i) => !p.decisoes.includes(i));
@@ -308,11 +341,11 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }
     <Card><CardContent className="space-y-3 p-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1">
-          <h3 className="font-bold leading-tight [overflow-wrap:anywhere]">{p.name}</h3>
+          <h3 className="font-bold leading-tight [overflow-wrap:anywhere]"><button type="button" title="Abrir a ficha" onClick={onName} className="pm-tap text-left underline decoration-pm-gold decoration-2 underline-offset-4 hover:text-pm-gold-dark">{p.name}</button></h3>
           <p className="text-sm">{frase(f.class_name)}</p>
           <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">{p.number}, {f.tribunal}. {f.organ}</p>
         </div>
-        <span className={`rounded-sm px-2 py-1 text-xs font-bold ${p.guardado ? "bg-pm-black text-white" : SELO[p.match][1]}`}>{p.guardado ? "Já na ficha" : SELO[p.match][0]}</span>
+        <span className={`rounded-sm px-2 py-1 text-xs font-bold ${p.guardado ? "bg-pm-black text-white" : SELO[p.match][1]}`}>{p.guardado ? (p.match === "cpf" ? "CPF igual, na ficha" : "Confirmado na ficha") : SELO[p.match][0]}</span>
       </div>
       {!p.guardado && <p className="text-xs text-pm-muted">{p.notes.join(". ")}.{p.match === "nome" && total && total > 100 ? ` O diário tem ${total.toLocaleString("pt-BR")} publicações com esse nome; vieram as 100 mais recentes.` : ""}</p>}
       {p.resumo && <div className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3"><LinhasResultado r={{ note: "", ...p.resumo }} /></div>}
