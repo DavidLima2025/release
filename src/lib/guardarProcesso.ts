@@ -1,0 +1,50 @@
+import { supabase } from "../supabase";
+import type { AppData } from "../hooks/useAppData";
+import type { ReportImage } from "./report/model";
+import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "./atos";
+import { decideAlgo } from "./resultados";
+
+export type Publicado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: "cpf" | "dados" | "nome" | "diverge"; match_notes: string[]; body: string; lido: Leitura };
+const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,body";
+const dia = (d: string | null) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "sem data");
+/** O diário manda classes em caixa alta com acento quebrado ("INQUéRITO"). */
+export const frase = (s: string) => { const t = (s || "").toLocaleLowerCase("pt-BR"); return t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1); };
+
+/** Gera o PDF do processo, anexa na ficha e só então marca as publicações como deste alvo. */
+export async function guardarProcesso(data: AppData, authorId: string, items: Publicado[]): Promise<boolean> {
+  const author = data.authors.find((a) => a.id === authorId);
+  if (!author || !items.length) return false;
+  const [{ renderProcesso }, { loadImage }] = await Promise.all([import("./report/processo"), import("../hooks/useInvestigations")]);
+  const decisoes = items.filter((x) => decideAlgo(author.name, x)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || ""));
+  const f = items[0]; const melhor = items.find((x) => x.match === "cpf") || items.find((x) => x.match === "dados") || f;
+  const bytes = await renderProcesso({
+    logo: (await loadImage("/logo-si.png", true)) as ReportImage | undefined, target: author.name, number: f.process_number, tribunal: f.tribunal, className: frase(f.class_name), organ: f.organ, check: [...melhor.match_notes],
+    parties: [...new Set(items.flatMap((i) => i.parties.map((x) => x.nome)).filter(Boolean))].slice(0, 20),
+    signals: [...new Set(items.flatMap((x) => x.lido.sinais))],
+    publications: (decisoes.length ? decisoes : items).map((i) => ({ date: dia(i.published_on), type: i.lido.ato === "aviso" ? frase(i.doc_type) : ATO_NOME[i.lido.ato], decision: ehDecisao(i.lido.ato), missing: i.lido.falta, organ: i.organ, body: i.body, link: i.link || "" })),
+    generatedBy: data.currentUser?.warName || data.currentUser?.name || "", generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
+  });
+  const file = new File([bytes as BlobPart], `Processo ${f.process_number}.pdf`, { type: "application/pdf" });
+  const ok = await data.uploadAuthorFile(author, file, "report", { silent: true, noAudit: true, description: `Processo judicial: ${frase(f.class_name)}, ${f.tribunal}, ${decisoes.length ? `${decisoes.length} decisão(ões)` : "sem decisão publicada"}` });
+  if (!ok) return false;
+  const { error } = await supabase.rpc("courts_decide", { p_ids: items.map((i) => i.id), p_confirm: true });
+  return !error;
+}
+
+/** Depois da busca de um alvo: põe na ficha os processos com CPF igual (ou que já eram dele). Devolve quantos entraram e quantos dependem de conferência. */
+export async function guardarNovosDoAlvo(data: AppData, authorId: string) {
+  const [novos, conf] = await Promise.all([
+    supabase.from("court_findings").select(COLS).eq("author_id", authorId).eq("status", "novo").limit(1000),
+    supabase.from("court_findings").select("process_number").eq("author_id", authorId).eq("status", "confirmado").limit(1000)]);
+  if (novos.error || conf.error) throw novos.error || conf.error;
+  const dele = new Set((conf.data || []).map((x: any) => x.process_number as string));
+  const grupos = new Map<string, Publicado[]>();
+  for (const x of (novos.data || []) as any[]) grupos.set(x.process_number, [...(grupos.get(x.process_number) || []), { ...x, parties: x.parties || [], match_notes: x.match_notes || [], body: x.body || "", lido: lerAto(x.doc_type || "", x.body || "") }]);
+  let entrou = 0; let conferir = 0;
+  for (const [num, items] of grupos) {
+    if (!dele.has(num) && !items.some((x) => x.match === "cpf")) { conferir += 1; continue; }
+    if (!(await guardarProcesso(data, authorId, items))) throw new Error("não guardou");
+    entrou += 1;
+  }
+  return { entrou, conferir };
+}
