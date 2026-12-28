@@ -7,7 +7,7 @@ import { CNJ } from "../lib/atos";
 import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, soAviso, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
 import { lerDocs, pdfDoDocumento, type DocFicha, gerarPdfDoProcesso, guardarNovosDoAlvo } from "../lib/guardarProcesso";
-import { DIAS_PJE, ehCriminal, encerrado, lerCasos, lerNoDiario, lerListaPje, lerPacote, type Caso } from "../lib/pje";
+import { DIAS_PJE, ehCriminal, encerrado, lerCasos, lerOrigem, lerListaPje, lerPacote, type Caso, type Origem } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import ajudante from "../lib/ajudantePje.js?raw";
 import { Button } from "./ui/button";
@@ -133,14 +133,15 @@ function Consultar({ author, data, onDone }: { author: Author; data: AppData; on
   </>;
 }
 
+const Oficial = ({ href, onClick, children }: { href: string; onClick: () => void; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} className="pm-tap inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-pm-line bg-white px-2.5 text-xs font-bold text-pm-ink hover:border-pm-gold hover:bg-pm-cream [&_svg]:h-4 [&_svg]:w-4"><ExternalLink />{children}</a>;
 /** Se está preso hoje: só os sistemas oficiais dizem. Copia o dado que cada um pede e abre o site; nada vai no endereço. */
 function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => void }) {
   const [msg, setMsg] = useState("");
   const cpf = cpfDoAlvo({ name: author.name, document: author.document, notes: author.notes });
   const rg = author.document.match(/\bRG\D{0,14}([\d.]{5,12})/i)?.[1].replace(/\D/g, "") || "";
-  async function abrir(url: string, valor: string, dica: string) {
-    // Copia antes de abrir: com a outra aba na frente, o navegador recusa a cópia.
-    const copia = navigator.clipboard?.writeText(valor); window.open(url, "_blank", "noopener,noreferrer");
+  // Link de verdade: abre em qualquer navegador, mesmo com janela bloqueada. A cópia começa no toque, antes de a outra aba vir para a frente.
+  async function copiar(valor: string, dica: string) {
+    const copia = navigator.clipboard?.writeText(valor);
     try { if (!copia) throw new Error("sem cópia"); await copia; setMsg(dica); } catch { setMsg(`Use este dado na consulta: ${valor}`); }
   }
   return (
@@ -148,10 +149,10 @@ function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => vo
       <p className="text-sm font-bold">Conferir nos sistemas oficiais</p>
       <p className="text-xs text-pm-muted">O PJe lista todos os processos públicos. SIGPRI e BNMP dizem se está preso hoje: o diário mostra a ordem de soltura, não a saída da unidade.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <Button size="sm" variant="outline" onClick={() => abrir("https://pje-consulta-publica.tjmg.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole no campo CPF: assim não vem homônimo." : "Nome copiado. Cole em Nome da Parte; pode vir homônimo.")}><ExternalLink />Processos (PJe)</Button>
+        <Oficial href="https://pje-consulta-publica.tjmg.jus.br/" onClick={() => copiar(cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole no campo CPF: assim não vem homônimo." : "Nome copiado. Cole em Nome da Parte; pode vir homônimo.")}>Processos (PJe)</Oficial>
         {onColar && <Button size="sm" variant="gold" onClick={onColar}><ClipboardPaste />Colar lista do PJe</Button>}
-        <Button size="sm" variant="outline" onClick={() => abrir("http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/", rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}><ExternalLink />Unidade prisional (SIGPRI)</Button>
-        <Button size="sm" variant="outline" onClick={() => abrir("https://portalbnmp.cnj.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}><ExternalLink />Mandados (BNMP)</Button>
+        <Oficial href="http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/" onClick={() => copiar(rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}>Unidade prisional (SIGPRI)</Oficial>
+        <Oficial href="https://portalbnmp.cnj.jus.br/" onClick={() => copiar(cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}>Mandados (BNMP)</Oficial>
       </div>
       {msg && <p role="status" className="mt-2 text-xs font-bold">{msg}</p>}
     </div>
@@ -270,8 +271,8 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const [rs, setRs] = useState<Resultado[] | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
-  const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [noDiario, setNoDiario] = useState<Set<string> | null>(null); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
-  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id, author.name), lerNoDiario(author.id)]).then(([r, c, d, nd]) => { setNoDiario(nd); setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
+  const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [origem, setOrigem] = useState<Origem | null>(null); const noDiario = origem?.diario || null; const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
+  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id, author.name), lerOrigem(author.id)]).then(([r, c, d, og]) => { setOrigem(og); setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
   useEffect(() => { setRs(null); setCasos([]); setDocs([]); setAviso(""); load(); }, [load]);
   // Depois de colar, o robô leva cerca de 1 minuto: atualiza sozinho.
   useEffect(() => { if (!aviso) return undefined; const t = window.setInterval(load, 25000); const f = window.setTimeout(() => window.clearInterval(t), 240000); return () => { window.clearInterval(t); window.clearTimeout(f); }; }, [aviso, load]);
@@ -283,16 +284,24 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const usados = new Set(lista.map((r) => r.process_number));
   const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
   // Quem acompanha cada processo: o robô, pelo diário, ou a pessoa, voltando ao PJe.
-  const consultaPje = casos.reduce((m, c) => (c.seen_at > m ? c.seen_at : m), ""); const abertos = casos.filter((c) => !encerrado(c));
+  const meusCasos = casos.filter((c) => !c.shared_from || c.by_cpf); // os que a pessoa trouxe deste alvo, e não da ficha de outro réu
+  const consultaPje = meusCasos.reduce((m, c) => (c.seen_at > m ? c.seen_at : m), ""); const abertos = meusCasos.filter((c) => !encerrado(c));
   const soPje = noDiario ? abertos.filter((c) => !noDiario.has(c.process_number)) : []; const vencido = Boolean(soPje.length && consultaPje && Date.now() - Date.parse(consultaPje) >= DIAS_PJE * 864e5);
   const diaPje = consultaPje ? new Date(consultaPje).toLocaleDateString("pt-BR") : "";
-  const acompanha = (n: string) => { const c = caso.get(n); return !noDiario ? "" : c && encerrado(c) ? "" : noDiario.has(n) ? "Acompanhado pelo diário, todo dia" : c ? `Só no PJe, última consulta em ${diaPje}` : ""; };
+  const acompanha = (n: string) => { const c = caso.get(n); return !noDiario ? "" : c && encerrado(c) ? "" : noDiario.has(n) ? "Acompanhado pelo diário, todo dia" : c ? `Só no PJe, última consulta em ${c.shared_from && !c.by_cpf ? new Date(c.seen_at).toLocaleDateString("pt-BR") : diaPje}` : ""; };
   const [gerando, setGerando] = useState("");
   async function gerar(numero: string) {
     setGerando(numero); const ok = await gerarPdfDoProcesso(data, author.id, numero).catch(() => false); setGerando("");
     if (!ok) window.alert("O diário não tem o texto desta decisão. Baixe no PJe e use Subir.");
   }
   const podeColar = canEdit && data.canView("osint");
+  const junto = (n: string) => { const j = origem?.juntos.get(n); return j && !caso.get(n)?.by_cpf ? j : null; };
+  async function naoEEle(n: string) {
+    if (!window.confirm(`Tirar o processo ${n} desta ficha?\n\nEle continua na ficha do outro envolvido e não volta para esta.`)) return;
+    const { error } = await supabase.rpc("courts_unshare", { p_author: author.id, p_process: n });
+    if (error) { window.alert("Não foi possível tirar. Tente de novo."); return; }
+    await data.addAudit("Processo de outro envolvido", `Tirou o processo ${n} do card: ${author.name}.`); load();
+  }
   async function apagar(r: Resultado) {
     if (!window.confirm(`Apagar o resumo do processo ${r.process_number}?\n\nO PDF continua na lista de processos.`)) return;
     const { error } = await supabase.from("court_outcomes").update({ hidden: true }).eq("id", r.id);
@@ -320,6 +329,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
                 <p className="mt-1 text-xs text-pm-muted [overflow-wrap:anywhere]">Processo {r.process_number}{r.court ? `, ${r.court}` : ""}{r.decided_on ? `, ${formatBR(r.decided_on)}` : ""}{r.final === "sim" ? ". Transitou em julgado" : ""}</p>
                 {caso.get(r.process_number)?.last_move && <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">Última movimentação: {caso.get(r.process_number)!.last_move}{caso.get(r.process_number)!.last_move_on ? ` (${formatBR(caso.get(r.process_number)!.last_move_on!)})` : ""}</p>}
                 {acompanha(r.process_number) && <p className="mt-1 flex items-center gap-1.5 text-xs font-bold">{noDiario!.has(r.process_number) ? <Radio className="h-3.5 w-3.5 shrink-0 text-status-done" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 text-pm-gold-dark" />}{acompanha(r.process_number)}</p>}
+                {junto(r.process_number) && <p className="mt-1 text-xs [overflow-wrap:anywhere]">Entrou pelo processo de <b>{junto(r.process_number)!.de}</b>. {junto(r.process_number)!.cpf ? "O CPF confere." : "O nome completo é igual, mas o CPF não aparece no texto."}{podeColar && !junto(r.process_number)!.cpf && <> <button type="button" onClick={() => naoEEle(r.process_number)} className="pm-tap font-bold underline underline-offset-2">Não é ele</button></>}</p>}
                 {meus.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meus.map((p) => <Pdf key={p.id} p={p} label={meus.length > 1 ? `PDF de ${formatBR(p.createdAt.slice(0, 10))}` : "PDF da decisão"} />)}</div>}
                 {docs.some((d) => d.process_number === r.process_number) && <DocsPje docs={docs.filter((d) => d.process_number === r.process_number)} author={author} data={data} />}
                 {!meus.length && !docs.some((d) => d.process_number === r.process_number) && r.auto && podeColar && !soAviso(r) && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
