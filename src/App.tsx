@@ -50,7 +50,7 @@ const TITLES: Record<View, [string, string]> = {
   workflow: ["Workflow", "Etapas das demandas"],
   investigacoes: ["Levantamentos de inteligência", "Linhas de levantamento de inteligência e dossiês"],
   rede: ["Rede de vínculos", "Organogramas dos levantamentos de inteligência: quem comanda, quem faz o quê e quem aparece em mais de uma"],
-  osint: ["Osint", "Fontes abertas do Brasil para pesquisa (OSINT Brazuca)"],
+  osint: ["Osint", "Fontes abertas e processos judiciais dos alvos"],
   faces: ["Comparar faces", "Semelhança entre os rostos de duas fotos (auxílio à análise)"],
   mapa: ["Mapa criminal", "Fatos de todos os levantamentos de inteligência, com filtros e análises espaciais"],
   dashboard: ["Dashboard", "Indicadores de produtividade e prazos"],
@@ -214,7 +214,7 @@ function AuthenticatedApp() {
             {current === "rede" && <OrganogramasView data={data} api={data.permissions.investigations ? investigations : undefined}
               onOpenInTargets={(id) => { setTargetFocus(id); setView("alvos"); }}
               onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}
-            {current === "osint" && <Suspense fallback={<Esqueleto label="Carregando" />}><OsintView /></Suspense>}
+            {current === "osint" && <Suspense fallback={<Esqueleto label="Carregando" />}><OsintView data={data} notify={notify} /></Suspense>}
             {current === "faces" && <Suspense fallback={<Esqueleto label="Carregando" />}><FaceCompareView data={data} /></Suspense>}
             {current === "dashboard" && <DashboardView data={data} />}
             {current === "alvos" && <TargetsView focusId={targetFocus} onFocusDone={() => setTargetFocus("")} notify={notify} data={data} api={data.permissions.investigations ? investigations : undefined} onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}

@@ -279,7 +279,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
             <div className="space-y-1.5">
               {reports.map((r) => {
                 const pdf = /pdf/i.test(r.mimeType || r.fileName);
-                const read = Boolean(r.reds || /REDS/i.test(r.description));
+                const read = Boolean(r.reds || /REDS|^Processo judicial/i.test(r.description));
                 return (
                   <div key={r.id} className="flex items-center gap-1 rounded-sm border border-pm-line bg-white pr-1 text-sm hover:border-pm-gold">
                     <a href={data.getIntelFileUrl(r.filePath)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
