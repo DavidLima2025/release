@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, getSessionToken, supabase } from "../supabase";
 import type { Notify } from "./useAppData";
 
-export type NoticeKind = "atribuida" | "concluida" | "amanha" | "hoje" | "atrasada" | "audiencia" | "externo";
+export type NoticeKind = "atribuida" | "concluida" | "amanha" | "hoje" | "atrasada" | "audiencia" | "externo" | "justica";
 export type Notice = { id: string; kind: NoticeKind; title: string; body: string; demandId: string; createdAt: string; read: boolean };
 export type NoticePrefs = { email: string; emailOn: boolean; mailReady: boolean; mailError: string };
 

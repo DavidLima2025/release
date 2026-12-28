@@ -1,6 +1,7 @@
 // Função "processos": consulta os alvos da fila no Diário de Justiça Eletrônico Nacional (API pública do CNJ).
 // Só o agendador do banco chama (segredo no cofre). Respeita o limite de consultas do CNJ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { desfechosEm, TIPO_NOME } from "./desfecho.ts";
 import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -13,11 +14,12 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Limite extends Error {}
 let ultima = 0;
-async function consulta(filtro: Record<string, string>, alvo: { all_courts: boolean }) {
+async function consulta(filtro: Record<string, string>, alvo: { all_courts: boolean; since?: string | null }) {
   await espera(Math.max(0, ultima + INTERVALO - Date.now()));
   ultima = Date.now();
   const q = new URLSearchParams({ ...filtro, pagina: "1", itensPorPagina: "100" });
   if (!alvo.all_courts) q.set("siglaTribunal", "TJMG");
+  if (alvo.since) q.set("dataDisponibilizacaoInicio", alvo.since);
   const r = await fetch(`${API}?${q}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(25_000) });
   if (r.status === 429) { await r.body?.cancel(); throw new Limite("limite"); }
   if (!r.ok) { await r.body?.cancel(); throw new Error(`CNJ respondeu ${r.status}`); }
@@ -25,7 +27,7 @@ async function consulta(filtro: Record<string, string>, alvo: { all_courts: bool
   return { total: Number(d.count) || 0, items: (d.items || []) as any[] };
 }
 
-async function busca(a: Alvo & { id: string; all_courts: boolean }) {
+async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string | null }) {
   const cpf = cpfDoAlvo(a);
   const porNome = nomePesquisavel(a.name);
   if (!cpf && !porNome) return { status: "sem_dados", used_cpf: false, used_name: false, total_name: null, found: 0 };
@@ -39,16 +41,41 @@ async function busca(a: Alvo & { id: string; all_courts: boolean }) {
     const texto = textoPuro(i.texto || "").replace(/\0/g, "");
     const c = confere(a, cpf, i, texto);
     if (!c) continue;
+    const fora = c.match === "diverge"; // CPF de outra pessoa: guarda só que já foi visto, sem texto nem nomes
     const link = /^https:\/\/[a-z0-9.-]+\.jus\.br(:\d+)?\//i.test(i.link || "") ? i.link : null;
     rows.push({ author_id: a.id, source_id: String(i.id), process_number: String(i.numeroprocessocommascara || i.numero_processo || ""), tribunal: i.siglaTribunal, organ: i.nomeOrgao,
       class_name: i.nomeClasse, doc_type: i.tipoDocumento || i.tipoComunicacao, published_on: String(i.data_disponibilizacao || "").slice(0, 10) || null,
-      parties: (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
+      status: fora ? "descartado" : "novo", parties: fora ? [] : (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: fora ? "" : texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
   }
+  const novos = new Set<string>();
   for (let i = 0; i < rows.length; i += 50) {
-    const { error } = await admin.from("court_findings").upsert(rows.slice(i, i + 50), { onConflict: "author_id,source_id", ignoreDuplicates: true });
+    const { data, error } = await admin.from("court_findings").upsert(rows.slice(i, i + 50), { onConflict: "author_id,source_id", ignoreDuplicates: true }).select("source_id");
     if (error) throw new Error(error.message);
+    (data || []).forEach((x: any) => novos.add(x.source_id));
   }
-  return { status: "pronto", used_cpf: !!cpf, used_name: porNome, total_name: total, found: rows.length };
+  await avisa(a, rows.filter((r) => novos.has(r.source_id) && r.status === "novo")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
+  // Busca parcial (só os últimos dias) não troca os totais da busca completa.
+  return { status: "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: rows.length }) };
+}
+
+/** Avisa só decisão recente e de quem é certamente o alvo: CPF ou dados iguais, ou processo que já está na ficha. */
+async function avisa(a: { id: string; name: string }, rows: any[]) {
+  const limite = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const recentes = rows.filter((r) => r.published_on && r.published_on >= limite);
+  if (!recentes.length) return;
+  const { data } = await admin.from("court_findings").select("process_number").eq("author_id", a.id).eq("status", "confirmado");
+  const naFicha = new Set((data || []).map((x: any) => x.process_number));
+  const feitos = new Set<string>();
+  for (const r of recentes) {
+    if (r.match !== "cpf" && r.match !== "dados" && !naFicha.has(r.process_number)) continue;
+    for (const d of desfechosEm(a.name, r.class_name || "", r.body)) {
+      const k = `${r.process_number}|${d.tipo}`;
+      if (feitos.has(k)) continue;
+      feitos.add(k);
+      const { error } = await admin.rpc("courts_notify", { p_author: a.id, p_process: r.process_number, p_kind: d.tipo, p_label: TIPO_NOME[d.tipo].toLowerCase() });
+      if (error) throw new Error(error.message);
+    }
+  }
 }
 
 Deno.serve(async (req) => {
