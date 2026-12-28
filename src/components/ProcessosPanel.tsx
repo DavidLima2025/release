@@ -5,6 +5,8 @@ import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "../lib/report/model";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
+import { DESFECHOS, indicioDeCondenacao, lerResultados, type Indicio, type Resultado } from "../lib/resultados";
+import { ResultadoModal, type Registro } from "./ResultadoJudicial";
 import { BAIXADA, SubirDecisoes, type Vinculo } from "./SubirDecisoes";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
@@ -13,7 +15,7 @@ import { Input, Select } from "./ui/input";
 type Busca = { author_id: string; status: "fila" | "buscando" | "pronto" | "erro" | "sem_dados"; all_courts: boolean; searched_at: string | null; used_cpf: boolean; used_name: boolean; total_name: number | null; found: number; error: string | null };
 type Match = "cpf" | "dados" | "nome" | "diverge";
 type Achado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: Match; match_notes: string[]; status: "novo" | "confirmado"; body: string; lido: Leitura };
-type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean };
+type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; indicio: Indicio | null; resultado?: Resultado };
 
 const PJE = "https://pje-consulta-publica.tjmg.jus.br/";
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,status";
@@ -39,7 +41,7 @@ async function todas<T>(tabela: string, colunas: string, novo = false): Promise<
   }
 }
 
-type Tipo = "decisoes" | "falta" | "outros" | "";
+type Tipo = "cond" | "decisoes" | "falta" | "outros" | "";
 /** Busca os alvos no Diário de Justiça Eletrônico Nacional. O servidor trabalha sozinho; aqui se escolhe quem buscar e se confere o que achou. */
 export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text: string, tone?: any) => void }) {
   const canEdit = data.permissions.edit;
@@ -51,13 +53,16 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
   const [todosTribunais, setTodosTribunais] = useState(false);
   const [filtro, setFiltro] = useState<Match | "">("");
   const [tipo, setTipo] = useState<Tipo>("decisoes");
+  const [resultados, setResultados] = useState<Resultado[]>([]);
+  const [registro, setRegistro] = useState<Registro | null>(null);
   const textos = useRef(new Map<string, string>()); // texto não muda: baixa uma vez só
   const [limite, setLimite] = useState(30);
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [b, a] = await Promise.all([todas<Busca>("court_searches", "author_id,status,all_courts,searched_at,used_cpf,used_name,total_name,found,error"), todas<Achado>("court_findings", COLS, true)]);
+      const [b, a, rs] = await Promise.all([todas<Busca>("court_searches", "author_id,status,all_courts,searched_at,used_cpf,used_name,total_name,found,error"), todas<Achado>("court_findings", COLS, true), lerResultados()]);
+      setResultados(rs);
       const novos = a.filter((x) => !textos.current.has(x.id)).map((x) => x.id);
       const partes = Array.from({ length: Math.ceil(novos.length / 80) }, (_, i) => novos.slice(i * 80, i * 80 + 80));
       for (let i = 0; i < partes.length; i += 4) await Promise.all(partes.slice(i, i + 4).map(async (ids) => {
@@ -121,6 +126,7 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
       const key = `${a.author_id}|${a.process_number}`;
       grupos.set(key, [...(grupos.get(key) || []), a]);
     }
+    const feitos = new Map(resultados.map((r) => [`${r.author_id}|${r.process_number}`, r]));
     const out: Processo[] = [];
     for (const [key, todos] of grupos) {
       const novos = todos.filter((x) => x.status === "novo");
@@ -128,15 +134,18 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
       const best = [...items].sort((x, y) => ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match))[0];
       const baixou = data.authorReports.some((r) => r.authorId === best.author_id && r.description.includes(BAIXADA) && r.description.includes(best.process_number));
       const falta = baixou ? [] : items.filter((x) => x.lido.falta);
+      const resultado = feitos.get(key);
+      // O sinal mais útil é o que cita o nome do alvo e traz a pena.
+      const indicio = resultado ? null : todos.map((x) => indicioDeCondenacao(nome.get(x.author_id)!, x.class_name, x.body)).filter((x): x is Indicio => Boolean(x)).sort((x, y) => Number(y.perto) - Number(x.perto) || Number(Boolean(y.pena)) - Number(Boolean(x.pena)))[0] || null;
       // Já está na ficha e não falta nada: some da lista.
-      if (!novos.length && !falta.length) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length,
+      if (!novos.length && !falta.length && !indicio) continue;
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, indicio, resultado,
         decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
     return out.sort((x, y) => Number(x.guardado) - Number(y.guardado) || ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match) || x.name.localeCompare(y.name, "pt-BR") || (y.items[0].published_on || "").localeCompare(x.items[0].published_on || ""));
-  }, [achados, data.authors, data.authorReports]);
-  const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
+  }, [achados, data.authors, data.authorReports, resultados]);
+  const doTipo = (p: Processo, t: Tipo) => (t === "cond" ? Boolean(p.indicio) : t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
   const deTipo = processos.filter((p) => doTipo(p, tipo));
   const conta = (k: Match) => deTipo.filter((p) => p.match === k).length;
   const vistos = deTipo.filter((p) => !filtro || p.match === filtro);
@@ -177,9 +186,11 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
     try { for (const p of ps) { setBusy(ps.length > 1 ? `Guardando ${n + 1} de ${ps.length}…` : p.key); if (!(await guarda(p))) break; n += 1; } } catch (e) { console.error(e); }
     setBusy("");
     if (n) await data.addAudit("Processo anexado", ps.length > 1 ? `Anexou ${n} processos judiciais em fichas de alvos (CPF igual).` : `Anexou o processo ${ps[0].number} no card: ${ps[0].name}.`);
+    if (n === 1 && ps.length === 1 && ps[0].indicio) setRegistro(registroDe(ps[0]));
     if (n === ps.length) notify(n > 1 ? `${n} processos colocados nas fichas.` : "Processo colocado na ficha do alvo.");
     else notify(`${n} de ${ps.length} guardado(s). Houve uma falha; tente de novo.`, "error");
   }
+  const registroDe = (p: Processo): Registro => ({ authorId: p.authorId, name: p.name, number: p.number, court: p.items[0].organ || "", indicio: p.indicio });
   async function descartar(p: Processo) {
     setBusy(p.key);
     const ids = new Set(p.items.map((i) => i.id));
@@ -229,7 +240,7 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
 
       {processos.length > 0 && <>
         <div role="group" aria-label="Tipo de publicação" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-          {([["decisoes", "Decisões e sentenças"], ["falta", "Falta baixar"], ["outros", "Despachos e avisos"], ["", "Todos"]] as [Tipo, string][]).map(([k, l]) => (
+          {([["cond", "Possível condenação"], ["decisoes", "Decisões e sentenças"], ["falta", "Falta baixar"], ["outros", "Despachos e avisos"], ["", "Todos"]] as [Tipo, string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={tipo === k} onClick={() => { setTipo(k); setFiltro(""); setLimite(30); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${tipo === k ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white text-pm-ink"}`}>{l} <span className="opacity-70">{processos.filter((p) => doTipo(p, k)).length}</span></button>
           ))}
         </div>
@@ -237,20 +248,21 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
           {([["", `Qualquer ${deTipo.length}`], ...ORDEM.filter(conta).map((k) => [k, `${SELO[k][0]} ${conta(k)}`])] as [Match | "", string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={filtro === k} onClick={() => { setFiltro(k); setLimite(30); }} className={`pm-tap rounded-sm border px-2.5 py-1.5 text-xs font-bold ${filtro === k ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{l}</button>
           ))}
-          {canEdit && tipo !== "falta" && comCpf.length > 1 && <Button className="sm:ml-auto" size="sm" variant="gold" disabled={Boolean(busy)} onClick={() => confirmar(comCpf)}>{busy.startsWith("Guardando") ? <Loader2 className="animate-spin" /> : <Check />}{busy.startsWith("Guardando") ? busy : `Confirmar os ${comCpf.length} com CPF igual`}</Button>}
+          {canEdit && tipo !== "falta" && tipo !== "cond" && comCpf.length > 1 && <Button className="sm:ml-auto" size="sm" variant="gold" disabled={Boolean(busy)} onClick={() => confirmar(comCpf)}>{busy.startsWith("Guardando") ? <Loader2 className="animate-spin" /> : <Check />}{busy.startsWith("Guardando") ? busy : `Confirmar os ${comCpf.length} com CPF igual`}</Button>}
         </div>
         <div className="flex gap-2 rounded-sm border border-status-late/30 bg-status-late/5 p-3 text-xs"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-late" /><p><b>Cuidado com homônimos.</b> Quando só o nome confere, leia o texto antes de confirmar. Ser citado num processo não quer dizer condenação.</p></div>
-        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar([p])} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
+        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar([p])} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} onResult={() => setRegistro(registroDe(p))} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
           {!vistos.length && <p className="rounded-sm border border-pm-line bg-white p-5 text-center text-sm text-pm-muted">Nada nesta lista. Veja as outras acima.</p>}</div>
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
+      <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={() => { notify("Resultado salvo na ficha do alvo."); load(); }} />
       {!processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo em segredo de justiça não aparece. O que não for conferido em 90 dias é apagado.</p>
     </div>
   );
 }
 
-function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }: { p: Processo; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; upload: ReactNode }) {
+function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult, upload }: { p: Processo; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; onResult: () => void; upload: ReactNode }) {
   const [open, setOpen] = useState(false);
   const f = p.items[0]; const mine = busy === p.key;
   const outros = p.items.filter((i) => !p.decisoes.includes(i));
@@ -265,7 +277,13 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }
         <span className={`rounded-sm px-2 py-1 text-xs font-bold ${p.guardado ? "bg-pm-black text-white" : SELO[p.match][1]}`}>{p.guardado ? "Já na ficha" : SELO[p.match][0]}</span>
       </div>
       {!p.guardado && <p className="text-xs text-pm-muted">{p.notes.join(". ")}.{p.match === "nome" && total && total > 100 ? ` O diário tem ${total.toLocaleString("pt-BR")} publicações com esse nome; vieram as 100 mais recentes.` : ""}</p>}
-      {p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
+      {p.resultado && <p className="text-sm"><b>Resultado registrado:</b> {DESFECHOS[p.resultado.outcome]}.</p>}
+      {p.indicio && <div className="rounded-sm border-2 border-pm-gold bg-pm-gold-light/40 p-3">
+        <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-5 w-5 shrink-0" />Possível condenação criminal</p>
+        <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{p.indicio.trecho}</p>
+        <p className="mt-1 text-xs font-bold">{p.indicio.perto ? "O nome do alvo aparece perto deste trecho." : "O nome do alvo não aparece perto. Pode ser de outro réu."}</p>
+      </div>}
+      {!p.indicio && p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
       {p.decisoes.map((i) => <Decisao key={i.id} i={i} />)}
       {outros.length > 0 && <>
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="pm-tap inline-flex items-center gap-1 text-sm font-bold underline-offset-2 hover:underline"><ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />{outros.length === 1 ? "Ver 1 despacho ou aviso" : `Ver ${outros.length} despachos e avisos`}</button>
@@ -279,6 +297,7 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }
         {canEdit && !p.guardado && <Button size="sm" variant="gold" disabled={Boolean(busy)} onClick={onConfirm}>{mine ? <Loader2 className="animate-spin" /> : <Check />}É este alvo, pôr na ficha</Button>}
         {canEdit && !p.guardado && <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={onDiscard}><Trash2 />Não é este alvo</Button>}
         <Button size="sm" variant="outline" onClick={onOpen}><ExternalLink />{p.falta.length ? "Baixar no tribunal" : "Conferir no tribunal"}</Button>
+        {canEdit && p.guardado && !p.resultado && <Button size="sm" variant="gold" onClick={onResult}><Gavel />Registrar o resultado</Button>}
         {upload}
       </div>
     </CardContent></Card>
