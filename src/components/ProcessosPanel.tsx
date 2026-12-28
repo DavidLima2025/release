@@ -5,7 +5,7 @@ import type { AppData } from "../hooks/useAppData";
 import { frase, guardarProcesso } from "../lib/guardarProcesso";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
-import { avisoDeAcordao, avisoDeSentenca, decideAlgo, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
+import { avisoDeAcordao, avisoDeSentenca, decideAlgo, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, soAviso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
 import { LinhasResultado, ListaPrisoes, type PrisaoLida } from "./ResultadoJudicial";
 import { BAIXADA, SubirDecisoes, type Vinculo } from "./SubirDecisoes";
 import { Button } from "./ui/button";
@@ -187,7 +187,8 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
         .filter((e) => { const k = `${e.tipo}|${e.data || e.publicado}`; if (vistos.has(k)) return false; vistos.add(k); return true; });
       l = { rz, tipos, pris }; resumos.current.set(chave, l);
     }
-    return { ...p, resumo: p.resultado || l.rz, talvez: p.resultado && p.resultado.outcome !== "andamento" ? [] : l.tipos, pris: l.pris };
+    const r = p.resultado || l.rz; const so = soAviso(r); // só o aviso, sem prisão: a mensagem de baixar já diz tudo
+    return { ...p, resumo: so && !r!.prison ? null : r, falta: so && r!.prison ? [] : p.falta, talvez: p.resultado && p.resultado.outcome !== "andamento" ? [] : l.tipos, pris: l.pris };
   };
   const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : !p.guardado && (p.decisoes.length > 0 || p.match === "dados"));
   const doDesfecho = (p: Processo, d: Filtro) => (!d || (d === "ler" ? p.talvez.length > 0 : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : p.resumo?.outcome === DE[d as TipoDesfecho]));

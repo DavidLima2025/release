@@ -4,10 +4,10 @@ import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
-import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
+import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, soAviso, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
 import { lerDocs, pdfDoDocumento, type DocFicha, gerarPdfDoProcesso, guardarNovosDoAlvo } from "../lib/guardarProcesso";
-import { ehCriminal, lerCasos, lerListaPje, lerPacote, type Caso } from "../lib/pje";
+import { DIAS_PJE, ehCriminal, encerrado, lerCasos, lerNoDiario, lerListaPje, lerPacote, type Caso } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import ajudante from "../lib/ajudantePje.js?raw";
 import { Button } from "./ui/button";
@@ -270,8 +270,8 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const [rs, setRs] = useState<Resultado[] | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
-  const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
-  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id, author.name)]).then(([r, c, d]) => { setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
+  const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [noDiario, setNoDiario] = useState<Set<string> | null>(null); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
+  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id, author.name), lerNoDiario(author.id)]).then(([r, c, d, nd]) => { setNoDiario(nd); setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
   useEffect(() => { setRs(null); setCasos([]); setDocs([]); setAviso(""); load(); }, [load]);
   // Depois de colar, o robô leva cerca de 1 minuto: atualiza sozinho.
   useEffect(() => { if (!aviso) return undefined; const t = window.setInterval(load, 25000); const f = window.setTimeout(() => window.clearInterval(t), 240000); return () => { window.clearInterval(t); window.clearTimeout(f); }; }, [aviso, load]);
@@ -282,6 +282,11 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const lista = [...(rs || []), ...semResultado].map((r) => (r.crime ? r : { ...r, crime: caso.get(r.process_number)?.subject || "" })).sort((a, b) => PESO[a.outcome] - PESO[b.outcome] || (b.decided_on || "").localeCompare(a.decided_on || ""));
   const usados = new Set(lista.map((r) => r.process_number));
   const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
+  // Quem acompanha cada processo: o robô, pelo diário, ou a pessoa, voltando ao PJe.
+  const consultaPje = casos.reduce((m, c) => (c.seen_at > m ? c.seen_at : m), ""); const abertos = casos.filter((c) => !encerrado(c));
+  const soPje = noDiario ? abertos.filter((c) => !noDiario.has(c.process_number)) : []; const vencido = Boolean(soPje.length && consultaPje && Date.now() - Date.parse(consultaPje) >= DIAS_PJE * 864e5);
+  const diaPje = consultaPje ? new Date(consultaPje).toLocaleDateString("pt-BR") : "";
+  const acompanha = (n: string) => { const c = caso.get(n); return !noDiario ? "" : c && encerrado(c) ? "" : noDiario.has(n) ? "Acompanhado pelo diário, todo dia" : c ? `Só no PJe, última consulta em ${diaPje}` : ""; };
   const [gerando, setGerando] = useState("");
   async function gerar(numero: string) {
     setGerando(numero); const ok = await gerarPdfDoProcesso(data, author.id, numero).catch(() => false); setGerando("");
@@ -306,6 +311,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
         : !rs ? <p className="text-sm text-pm-muted">Carregando…</p>
         : <div className="space-y-2">
           {aviso && <p role="status" className="text-sm font-bold">{aviso}</p>}
+          {vencido && <div role="status" className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3 text-sm"><b>Consulte este alvo de novo no PJe.</b> A última vez foi em {diaPje}, e {soPje.length === 1 ? "1 processo dele não sai" : `${soPje.length} processos dele não saem`} no diário. Pesquise no PJe e cole a lista aqui embaixo.</div>}
           {!lista.length && !casos.length && <p className="text-sm text-pm-muted">O diário não publicou decisão deste alvo. <b className="text-pm-ink">Isso não quer dizer que ele não tenha processo:</b> réu atendido pela Defensoria ou citado só pelas iniciais não aparece. Confira no PJe.</p>}
           {lista.map((r) => { const meus = pdfs.filter((p) => numeroDe(p) === r.process_number); return (
             <div key={r.process_number} className={`flex items-start gap-1 rounded-sm border p-3 ${r.outcome === "condenado" ? "border-pm-black" : "border-pm-line"}`}>
@@ -313,13 +319,15 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
                 <LinhasResultado r={r} />
                 <p className="mt-1 text-xs text-pm-muted [overflow-wrap:anywhere]">Processo {r.process_number}{r.court ? `, ${r.court}` : ""}{r.decided_on ? `, ${formatBR(r.decided_on)}` : ""}{r.final === "sim" ? ". Transitou em julgado" : ""}</p>
                 {caso.get(r.process_number)?.last_move && <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">Última movimentação: {caso.get(r.process_number)!.last_move}{caso.get(r.process_number)!.last_move_on ? ` (${formatBR(caso.get(r.process_number)!.last_move_on!)})` : ""}</p>}
+                {acompanha(r.process_number) && <p className="mt-1 flex items-center gap-1.5 text-xs font-bold">{noDiario!.has(r.process_number) ? <Radio className="h-3.5 w-3.5 shrink-0 text-status-done" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 text-pm-gold-dark" />}{acompanha(r.process_number)}</p>}
                 {meus.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meus.map((p) => <Pdf key={p.id} p={p} label={meus.length > 1 ? `PDF de ${formatBR(p.createdAt.slice(0, 10))}` : "PDF da decisão"} />)}</div>}
                 {docs.some((d) => d.process_number === r.process_number) && <DocsPje docs={docs.filter((d) => d.process_number === r.process_number)} author={author} data={data} />}
-                {!meus.length && !docs.some((d) => d.process_number === r.process_number) && r.auto && podeColar && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
+                {!meus.length && !docs.some((d) => d.process_number === r.process_number) && r.auto && podeColar && !soAviso(r) && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
               </div>
               {canEdit && <button type="button" aria-label="Editar" title="Editar" onClick={() => setRegistro({ authorId: author.id, name: author.name, atual: r })} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-pm-line/40"><Edit3 className="h-4 w-4" /></button>}
               {canEdit && r.id && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
+          {soPje.some((c) => !usados.has(c.process_number)) && !vencido && <p className="text-xs text-pm-muted">{soPje.length === 1 ? "1 processo está só no PJe" : `${soPje.length} processos estão só no PJe`} (última consulta em {diaPje}). O robô procura todo dia, mas só no diário. O site lembra você de consultar de novo depois de {DIAS_PJE} dias.</p>}
           {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
           <OndeConsultar key={`o${author.id}`} author={author} onColar={podeColar ? () => setColar(true) : undefined} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">

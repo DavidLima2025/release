@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, getSessionToken, supabase } from "../supabase";
 import type { Notify } from "./useAppData";
 
-export type NoticeKind = "atribuida" | "concluida" | "amanha" | "hoje" | "atrasada" | "audiencia" | "externo" | "justica";
-export type Notice = { id: string; kind: NoticeKind; title: string; body: string; demandId: string; createdAt: string; read: boolean };
+export type NoticeKind = "atribuida" | "concluida" | "amanha" | "hoje" | "atrasada" | "audiencia" | "externo" | "justica" | "pje";
+export type Notice = { id: string; kind: NoticeKind; title: string; body: string; demandId: string; createdAt: string; read: boolean; key: string };
 export type NoticePrefs = { email: string; emailOn: boolean; mailReady: boolean; mailError: string };
 
-const norm = (r: any): Notice => ({ id: r.id, kind: r.kind, title: r.title, body: r.body || "", demandId: r.demand_id || "", createdAt: r.created_at, read: Boolean(r.read_at) });
+const norm = (r: any): Notice => ({ id: r.id, kind: r.kind, title: r.title, body: r.body || "", demandId: r.demand_id || "", createdAt: r.created_at, read: Boolean(r.read_at), key: r.dedup_key || "" });
 
 /** Avisos da pessoa logada: busca a cada minuto e quando a tela volta a ficar visível. */
 export function useNotifications(userId: string | undefined, notify: Notify) {
