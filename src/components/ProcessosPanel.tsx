@@ -15,7 +15,7 @@ import { Input, Select } from "./ui/input";
 type Busca = { author_id: string; status: "fila" | "buscando" | "pronto" | "erro" | "sem_dados"; all_courts: boolean; searched_at: string | null; used_cpf: boolean; used_name: boolean; total_name: number | null; found: number; error: string | null };
 type Match = "cpf" | "dados" | "nome" | "diverge";
 type Achado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: Match; match_notes: string[]; status: "novo" | "confirmado"; body: string; lido: Leitura };
-type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; indicio: Indicio | null; resultado?: Resultado };
+type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; indicio: Indicio | null; resultado?: Resultado };
 
 const PJE = "https://pje-consulta-publica.tjmg.jus.br/";
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,status";
@@ -139,7 +139,7 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
       const indicio = resultado ? null : todos.map((x) => indicioDeCondenacao(nome.get(x.author_id)!, x.class_name, x.body)).filter((x): x is Indicio => Boolean(x)).sort((x, y) => Number(y.perto) - Number(x.perto) || Number(Boolean(y.pena)) - Number(Boolean(x.pena)))[0] || null;
       // Já está na ficha e não falta nada: some da lista.
       if (!novos.length && !falta.length && !indicio) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, indicio, resultado,
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, indicio, resultado,
         decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
@@ -150,7 +150,8 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
   const conta = (k: Match) => deTipo.filter((p) => p.match === k).length;
   const vistos = deTipo.filter((p) => !filtro || p.match === filtro);
   const paraConferir = processos.filter((p) => !p.guardado);
-  const comCpf = deTipo.filter((p) => p.match === "cpf" && !p.guardado);
+  // CPF igual é a mesma pessoa (ou o processo já está na ficha dela): entra sem perguntar. Só o nome igual continua pedindo conferência.
+  const automaticos = canEdit ? paraConferir.filter((p) => p.mesmo && !["fila", "buscando"].includes(buscas[p.authorId]?.status)) : [];
   const vinculos: Vinculo[] = useMemo(() => {
     const m = new Map<string, Vinculo>();
     for (const a of achados) { const k = `${a.author_id}|${a.process_number}`; const sure = a.status === "confirmado" || a.match === "cpf" || a.match === "dados"; const v = m.get(k); if (!v) m.set(k, { number: a.process_number, authorId: a.author_id, sure }); else v.sure ||= sure; }
@@ -180,16 +181,35 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
     setAchados((l) => l.map((x) => (ids.has(x.id) ? { ...x, status: "confirmado" as const } : x)));
     return true;
   }
-  async function confirmar(ps: Processo[]) {
-    if (ps.length > 1 && !window.confirm(`Colocar ${ps.length} processos com CPF igual nas fichas dos alvos?`)) return;
-    let n = 0;
-    try { for (const p of ps) { setBusy(ps.length > 1 ? `Guardando ${n + 1} de ${ps.length}…` : p.key); if (!(await guarda(p))) break; n += 1; } } catch (e) { console.error(e); }
+  async function confirmar(p: Processo) {
+    setBusy(p.key);
+    const ok = await guarda(p).catch((e) => { console.error(e); return false; });
     setBusy("");
-    if (n) await data.addAudit("Processo anexado", ps.length > 1 ? `Anexou ${n} processos judiciais em fichas de alvos (CPF igual).` : `Anexou o processo ${ps[0].number} no card: ${ps[0].name}.`);
-    if (n === 1 && ps.length === 1 && ps[0].indicio) setRegistro(registroDe(ps[0]));
-    if (n === ps.length) notify(n > 1 ? `${n} processos colocados nas fichas.` : "Processo colocado na ficha do alvo.");
-    else notify(`${n} de ${ps.length} guardado(s). Houve uma falha; tente de novo.`, "error");
+    if (!ok) { notify("Não foi possível guardar. Tente de novo.", "error"); return; }
+    await data.addAudit("Processo anexado", `Anexou o processo ${p.number} no card: ${p.name}.`);
+    if (p.indicio) setRegistro(registroDe(p));
+    notify("Processo colocado na ficha do alvo.");
   }
+  const parou = useRef(false); // falhou: não fica tentando sem parar
+  useEffect(() => {
+    if (!ready || busy || parou.current || !automaticos.length) return;
+    const fila = automaticos;
+    (async () => {
+      let n = 0;
+      for (const p of fila) {
+        setBusy(`Pondo nas fichas ${n + 1} de ${fila.length}…`);
+        // Outra pessoa pode ter aberto a tela ao mesmo tempo: confere antes para não duplicar.
+        const { data: livres, error } = await supabase.from("court_findings").select("id").in("id", p.items.map((x) => x.id)).eq("status", "novo");
+        if (error) { parou.current = true; break; }
+        if (!livres?.length) continue;
+        if (!(await guarda(p).catch(() => false))) { parou.current = true; break; }
+        n += 1;
+      }
+      if (n) { await data.addAudit("Processo anexado", `${n} processo(s) com CPF igual colocado(s) automaticamente nas fichas.`); notify(n === 1 ? "1 processo com CPF igual entrou na ficha." : `${n} processos com CPF igual entraram nas fichas.`); }
+      if (parou.current) notify("Parte dos processos com CPF igual não entrou na ficha. Abra a tela de novo para tentar.", "error");
+      await load(); setBusy("");
+    })();
+  }, [ready, automaticos.length, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const registroDe = (p: Processo): Registro => ({ authorId: p.authorId, name: p.name, number: p.number, court: p.items[0].organ || "", indicio: p.indicio });
   async function descartar(p: Processo) {
     setBusy(p.key);
@@ -215,7 +235,7 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
       {canEdit && <Card><CardContent className="space-y-3 p-4">
         <div>
           <h2 className="font-bold">Buscar processos dos alvos</h2>
-          <p className="text-sm text-pm-muted">Procura pelo CPF e pelo nome completo no diário oficial da Justiça (CNJ). Nada entra na ficha sem a sua confirmação.</p>
+          <p className="text-sm text-pm-muted">Procura pelo CPF e pelo nome completo no diário oficial da Justiça (CNJ). Com o CPF igual, o processo entra na ficha sozinho. Quando só o nome confere, você decide.</p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" aria-label="Filtrar por nome" placeholder="Nome, vulgo ou CPF" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -235,6 +255,7 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
         <p className="min-w-0 flex-1 text-sm"><b>Buscando.</b> {naFila === 1 ? "Falta 1 alvo." : `Faltam ${naFila} alvos.`} Começa em até 1 minuto e continua com o site fechado.</p>
         {canEdit && <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={parar}><Square />Parar</Button>}
       </CardContent></Card>}
+      {busy.startsWith("Pondo") && <p role="status" className="flex items-center gap-2 text-sm font-bold"><Loader2 className="h-4 w-4 animate-spin text-pm-gold-dark" />{busy}</p>}
       {lista.length > 0 && <p className="text-xs text-pm-muted">{prontos} consultado(s){semDados ? `, ${semDados} sem CPF nem nome completo` : ""}{erros ? `, ${erros} com falha` : ""}. {paraConferir.length} processo(s) para conferir.</p>}
       {canEdit && lista.length > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Baixou decisões no site do tribunal?</p><p className="text-sm text-pm-muted">Envie todos os PDFs de uma vez. O site lê o número do processo e indica a ficha certa.</p></div><SubirDecisoes data={data} notify={notify} vinculos={vinculos} /></CardContent></Card>}
 
@@ -248,10 +269,9 @@ export function ProcessosPanel({ data, notify }: { data: AppData; notify: (text:
           {([["", `Qualquer ${deTipo.length}`], ...ORDEM.filter(conta).map((k) => [k, `${SELO[k][0]} ${conta(k)}`])] as [Match | "", string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={filtro === k} onClick={() => { setFiltro(k); setLimite(30); }} className={`pm-tap rounded-sm border px-2.5 py-1.5 text-xs font-bold ${filtro === k ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white text-pm-ink"}`}>{l}</button>
           ))}
-          {canEdit && tipo !== "falta" && tipo !== "cond" && comCpf.length > 1 && <Button className="sm:ml-auto" size="sm" variant="gold" disabled={Boolean(busy)} onClick={() => confirmar(comCpf)}>{busy.startsWith("Guardando") ? <Loader2 className="animate-spin" /> : <Check />}{busy.startsWith("Guardando") ? busy : `Confirmar os ${comCpf.length} com CPF igual`}</Button>}
         </div>
         <div className="flex gap-2 rounded-sm border border-status-late/30 bg-status-late/5 p-3 text-xs"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-late" /><p><b>Cuidado com homônimos.</b> Quando só o nome confere, leia o texto antes de confirmar. Ser citado num processo não quer dizer condenação.</p></div>
-        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar([p])} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} onResult={() => setRegistro(registroDe(p))} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
+        <div className="space-y-2">{vistos.slice(0, limite).map((p) => <Linha key={p.key} p={p} total={buscas[p.authorId]?.total_name ?? null} busy={busy} canEdit={canEdit} onConfirm={() => confirmar(p)} onDiscard={() => descartar(p)} onOpen={() => abrirTribunal(p)} onResult={() => setRegistro(registroDe(p))} upload={canEdit && p.falta.length > 0 ? <SubirDecisoes size="sm" label="Subir a decisão" data={data} notify={notify} vinculos={vinculos} fixo={{ number: p.number, authorId: p.authorId }} /> : null} />)}
           {!vistos.length && <p className="rounded-sm border border-pm-line bg-white p-5 text-center text-sm text-pm-muted">Nada nesta lista. Veja as outras acima.</p>}</div>
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
