@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BadgeCheck, ExternalLink, Gavel, Globe2, Loader2, Search, ShieldAlert, ShieldCheck, Star } from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Input, Select } from "../components/ui/input";
+import { EVENTO_ABA, gravarAba, lerAba, type AbaOsint } from "../lib/osintAba";
 import { ProcessosPanel } from "../components/ProcessosPanel";
 import type { AppData } from "../hooks/useAppData";
 
@@ -21,20 +22,20 @@ const TEM: Record<string, string> = {
   oab: "OAB", registro_profissional: "Registro profissional", titulo_eleitor: "Título de eleitor", municipio: "Município", coordenadas: "Coordenadas",
 };
 
-const ABA_KEY = "si6_osint_aba";
-/** Duas partes: a lista de fontes e a busca de processos dos alvos no diário oficial. */
+/** Três partes: a lista de fontes, a busca de processos e o que já saiu de condenação, absolvição e afins. */
 export function OsintView({ data, notify }: { data: AppData; notify: (text: string, tone?: any) => void }) {
-  const [aba, setAba] = useState<"fontes" | "processos">(() => { try { return sessionStorage.getItem(ABA_KEY) === "processos" ? "processos" : "fontes"; } catch { return "fontes"; } });
-  const troca = (a: "fontes" | "processos") => { setAba(a); try { sessionStorage.setItem(ABA_KEY, a); } catch { /* sem armazenamento */ } };
+  const [aba, setAba] = useState<AbaOsint>(lerAba);
+  const troca = (a: AbaOsint) => { setAba(a); gravarAba(a); };
+  useEffect(() => { const f = () => setAba(lerAba()); window.addEventListener(EVENTO_ABA, f); return () => window.removeEventListener(EVENTO_ABA, f); }, []);
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Osint" className="grid grid-cols-2 gap-1 rounded-sm border border-pm-line bg-white p-1 sm:inline-grid">
-        {([["fontes", "Fontes de pesquisa", Globe2], ["processos", "Processos judiciais", Gavel]] as const).map(([id, label, Icon]) => (
+      <div role="tablist" aria-label="Osint" className="grid grid-cols-3 gap-1 rounded-sm border border-pm-line bg-white p-1 lg:inline-grid">
+        {([["fontes", "Fontes", Globe2], ["processos", "Processos", Search], ["resultados", "Condenações e absolvições", Gavel]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => troca(id)}
-            className={`pm-tap inline-flex min-h-10 items-center justify-center gap-2 rounded-sm px-3 text-sm font-bold ${aba === id ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-line/40"}`}><Icon className="h-4 w-4 shrink-0" />{label}</button>
+            className={`pm-tap flex min-h-11 flex-col items-center justify-center gap-1 rounded-sm px-2 py-1.5 text-xs font-bold leading-tight sm:flex-row sm:gap-2 sm:px-3 sm:text-sm ${aba === id ? "bg-pm-black text-white" : "text-pm-ink hover:bg-pm-line/40"}`}><Icon className="h-4 w-4 shrink-0" />{label}</button>
         ))}
       </div>
-      {aba === "fontes" ? <Fontes /> : <ProcessosPanel data={data} notify={notify} />}
+      {aba === "fontes" ? <Fontes /> : <ProcessosPanel key={aba} modo={aba} data={data} notify={notify} />}
     </div>
   );
 }

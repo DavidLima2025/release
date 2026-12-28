@@ -20,6 +20,7 @@ const json = (req: Request, body: unknown, status = 200) => new Response(JSON.st
 const LABEL: Record<string, [string, string]> = {
   audiencia: ["audiência próxima", "audiências próximas"], hoje: ["prazo vence hoje", "prazos vencem hoje"], amanha: ["prazo vence amanhã", "prazos vencem amanhã"],
   atrasada: ["demanda atrasada", "demandas atrasadas"], atribuida: ["nova demanda para você", "novas demandas para você"], concluida: ["demanda concluída", "demandas concluídas"],
+  justica: ["decisão judicial para conferir", "decisões judiciais para conferir"],
   externo: ["cadastro externo para conferir", "cadastros externos para conferir"],
 };
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));

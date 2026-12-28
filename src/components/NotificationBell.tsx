@@ -6,7 +6,7 @@ import type { Notice, NoticeKind, NoticePrefs, NotificationsApi } from "../hooks
 
 const ICON: Record<NoticeKind, [any, string]> = {
   atribuida: [ListChecks, "text-status-todo"], concluida: [CheckCircle2, "text-status-done"], amanha: [Clock, "text-status-risk"], hoje: [Clock, "text-status-late"],
-  atrasada: [AlertTriangle, "text-status-late"], audiencia: [Gavel, "text-pm-gold-dark"], externo: [Inbox, "text-status-todo"],
+  atrasada: [AlertTriangle, "text-status-late"], audiencia: [Gavel, "text-pm-gold-dark"], externo: [Inbox, "text-status-todo"], justica: [Gavel, "text-status-late"],
 };
 function ago(iso: string) {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60000);
@@ -47,7 +47,7 @@ export function NotificationBell({ api, onOpen, isAdmin, dark = false }: { api: 
               {api.unread > 0 && <button type="button" className="pm-tap px-1 text-sm font-bold text-pm-gold-light hover:underline" onClick={() => api.markRead(null)}>Marcar todos como lidos</button>}
               <button type="button" aria-label="Fechar avisos" className="grid h-10 w-10 place-items-center" onClick={() => setOpen(false)}><X className="h-5 w-5" /></button></div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {!api.list.length && <p className="px-4 py-8 text-center text-sm text-pm-muted">Nenhum aviso ainda. Prazos, audiências, demandas novas e cadastros externos aparecem aqui.</p>}
+              {!api.list.length && <p className="px-4 py-8 text-center text-sm text-pm-muted">Nenhum aviso ainda. Prazos, audiências, demandas novas, cadastros externos e decisões judiciais aparecem aqui.</p>}
               {api.list.map((n) => {
                 const [Icon, tone] = ICON[n.kind] || [Bell, ""];
                 return (

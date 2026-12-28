@@ -4,7 +4,7 @@ import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
-import { DEFINITIVO, DESFECHOS, lerResultados, resumo, textoParaBO, type Definitivo, type Desfecho, type Indicio, type Resultado } from "../lib/resultados";
+import { DEFINITIVO, DESFECHOS, lerResultados, resumo, textoParaBO, TIPO_NOME, type Definitivo, type Desfecho, type Indicio, type Resultado } from "../lib/resultados";
 import { Button } from "./ui/button";
 import { Input, Select } from "./ui/input";
 import { Modal } from "./ui/modal";
@@ -46,7 +46,7 @@ export function ResultadoModal({ registro, onClose, onSaved, data }: { registro:
       footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Agora não</Button><Button variant="gold" disabled={busy} onClick={salvar}>{busy && <Loader2 className="animate-spin" />}Salvar na ficha</Button></>}>
       <div className="space-y-4">
         {i && <div className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3 text-sm">
-          <p className="font-bold">Trecho que indica condenação</p>
+          <p className="font-bold">Trecho que indica {TIPO_NOME[i.tipo].toLowerCase()}</p>
           <p className="mt-1 leading-relaxed [overflow-wrap:anywhere]">{i.trecho}</p>
           <p className="mt-2 text-xs"><b>{i.perto ? "O nome do alvo aparece perto deste trecho." : "Atenção: o nome do alvo não aparece perto deste trecho. Pode ser de outro réu."}</b> Os campos abaixo foram sugeridos pelo texto. Confira cada um.</p>
         </div>}

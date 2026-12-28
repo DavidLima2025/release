@@ -6,6 +6,7 @@ import { useInvestigations } from "./hooks/useInvestigations";
 import { RolesProvider } from "./components/RoleTools";
 import { Status, TAB_META, Task, matchesText } from "./lib/domain";
 import { cresce } from "./lib/movimento";
+import { abrirResultados } from "./lib/osintAba";
 import { OnDemand, lazyPage, usePreload } from "./lib/lazyPage";
 import { Esqueleto } from "./components/Esqueleto";
 import type { Achado, Atalho } from "./components/BarraCelular";
@@ -143,6 +144,7 @@ function AuthenticatedApp() {
   // Clicou no aviso: abre a demanda (ou a lista, para quem só lê) ou a tela de alvos, no cadastro externo.
   const openNotice = (n: Notice) => {
     setOpenInvestigationId("");
+    if (n.kind === "justica") { abrirResultados(); setView("osint"); window.scrollTo({ top: 0 }); return; }
     if (n.kind === "externo") { setView("alvos"); return; }
     const task = data.tasks.find((t) => t.id === n.demandId);
     setStatusFilter(task ? task.status : "Todas"); setView("tarefas"); window.scrollTo({ top: 0 });
