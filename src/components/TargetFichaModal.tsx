@@ -1,4 +1,6 @@
 import { Foto } from "./Foto";
+import { companionsOf } from "../lib/companions";
+import { SituacaoJudicial } from "./ResultadoJudicial";
 import { Suspense, lazy, useState } from "react";
 import { reportsAsItems } from "../lib/reportItems";
 
@@ -176,6 +178,8 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
           {a.homeLat != null && <p className="flex items-center gap-1.5 text-xs text-pm-muted"><MapPin className="h-3.5 w-3.5 text-pm-gold-dark" />Residência marcada no mapa: {a.homeLat.toFixed(6)}, {a.homeLng!.toFixed(6)}</p>}
           <p className="text-xs text-pm-muted">Card criado em {formatDateTimeBR(a.createdAt)}.</p>
         </div>
+
+        <SituacaoJudicial author={a} data={data} />
 
         {canInv && (
           <div className="rounded-sm border border-pm-line bg-white p-3">

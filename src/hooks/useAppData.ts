@@ -843,6 +843,9 @@ export function useAppData(notify: Notify) {
 
   /** Une cadastros repetidos: o principal recebe os dados escolhidos, fotos, relatórios e vínculos; os demais são apagados. */
   async function mergeAuthors(keepId: string, removeIds: string[], fields: Record<string, any>) {
+    // Resultados judiciais acompanham o cadastro que fica (o mesmo processo nos dois: vale o do principal).
+    const { data: outs } = await supabase.from("court_outcomes").select("id").in("author_id", removeIds);
+    for (const o of outs || []) await supabase.from("court_outcomes").update({ author_id: keepId }).eq("id", (o as any).id);
     const { data: result, error } = await supabase.rpc("merge_authors", { p_keep: keepId, p_remove: removeIds, p_fields: fields });
     if (error) { notify(`Não foi possível unir: ${error.message}`, "error"); return false; }
     notify(`${(result as any)?.removed ?? removeIds.length} cadastro(s) unido(s) ao principal.`);

@@ -1,4 +1,5 @@
 // Monta os dados da ficha do alvo (tela e PDF). Usado pela ficha individual e pelo dossiê do levantamento de inteligência.
+import { lerResultados, resumo } from "./resultados";
 import type { AppData } from "../hooks/useAppData";
 import type { InvestigationsApi } from "../hooks/useInvestigations";
 import { EXTRA_FIELDS, type Author } from "./domain";
@@ -67,6 +68,8 @@ export async function buildFichaInput(a: Author, data: AppData, api: Investigati
     for (const p of f.photosOf(cat).slice(0, 8)) { const img = await loadImage(data.getIntelFileUrl(p.filePath)); if (img) out.push({ img: img as ReportImage, caption: p.description || "" }); }
     return out;
   };
+  // Resultados judiciais conferidos entram no PDF; sem conexão, a ficha sai sem eles.
+  const judicial = (await lerResultados(a.id).catch(() => [])).map((r) => `${resumo(r)}. Processo ${r.process_number}${r.outcome === "andamento" ? "" : r.final === "sim" ? ", transitou em julgado" : r.final === "nao" ? ", ainda cabe recurso" : ", trânsito em julgado não verificado"}.`).join(" ");
   const [occurrencePhotos, surveyPhotos] = await Promise.all([loadCat("ocorrencia"), loadCat("levantamento")]);
   return {
     occurrencePhotos, surveyPhotos,
@@ -75,7 +78,7 @@ export async function buildFichaInput(a: Author, data: AppData, api: Investigati
     address: a.address, neighborhood: a.neighborhood, city: a.city,
     home: a.homeLat != null ? `${a.homeLat.toFixed(6)}, ${a.homeLng!.toFixed(6)}` : undefined,
     crimes: a.crimes, notes: opts.noteInInv || "",
-    extra: f.extraFilled.map(([k, label]) => ({ label, value: a.extra[k] })),
+    extra: [...(judicial ? [{ label: "Situação judicial", value: judicial }] : []), ...f.extraFilled.map(([k, label]) => ({ label, value: a.extra[k] }))],
     photo: await cropPortrait(main as ReportImage | undefined), extraPhotos: extra.filter(Boolean) as ReportImage[], logo: logo as ReportImage | undefined,
     investigations: f.linked.map(({ t, inv }) => ({ code: inv!.code, title: inv!.title, role: t.role })),
     occurrences: f.history.map((o) => ({ date: o.date, time: o.time, crime: [o.crime, o.role && `(${o.role})`].filter(Boolean).join(" "), reference: o.reds, place: o.place, inv: o.inv })),
