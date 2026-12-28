@@ -3,7 +3,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { desfechosEm, PRISAO_NOME, prisoesEm, TIPO_NOME } from "./desfecho.ts";
 import { resumirProcesso } from "./resumo.ts";
-import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, textoPuro } from "./regras.ts";
+import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, processosCiveis, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
@@ -37,14 +37,16 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
   if (cpf) for (const i of (await consulta({ texto: `"${formataCpf(cpf)}"` }, a)).items) vistos.set(String(i.id), i);
   if (porNome) { const r = await consulta({ nomeParte: a.name.replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim() }, a); total = r.total; for (const i of r.items) vistos.set(String(i.id), i); }
   const rows = [];
+  const numero = (i: any) => String(i.numeroprocessocommascara || i.numero_processo || "");
+  const civeis = processosCiveis([...vistos.values()].map((i) => ({ numero: numero(i), classe: i.nomeClasse || "", orgao: i.nomeOrgao || "", texto: textoPuro((i.texto || "").slice(0, 12_000)) })));
   for (const i of vistos.values()) {
-    if (i.data_cancelamento) continue;
+    if (i.data_cancelamento || civeis.has(numero(i))) continue;
     const texto = textoPuro(i.texto || "").replace(/\0/g, "");
     const c = confere(a, cpf, i, texto);
     if (!c) continue;
     const fora = c.match === "diverge"; // CPF de outra pessoa: guarda só que já foi visto, sem texto nem nomes
     const link = /^https:\/\/[a-z0-9.-]+\.jus\.br(:\d+)?\//i.test(i.link || "") ? i.link : null;
-    rows.push({ author_id: a.id, source_id: String(i.id), process_number: String(i.numeroprocessocommascara || i.numero_processo || ""), tribunal: i.siglaTribunal, organ: i.nomeOrgao,
+    rows.push({ author_id: a.id, source_id: String(i.id), process_number: numero(i), tribunal: i.siglaTribunal, organ: i.nomeOrgao,
       class_name: i.nomeClasse, doc_type: i.tipoDocumento || i.tipoComunicacao, published_on: String(i.data_disponibilizacao || "").slice(0, 10) || null,
       status: fora ? "descartado" : "novo", parties: fora ? [] : (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: fora ? "" : texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
   }
