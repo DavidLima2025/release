@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { AlertTriangle, Clock, FolderLock, FolderOpen, Gavel, ListChecks, Loader2, Network, Plus, ScanFace, ScanText, UserRound } from "lucide-react";
 import { supabaseConfigured } from "./supabase";
 import { useAppData } from "./hooks/useAppData";
@@ -6,6 +6,7 @@ import { useInvestigations } from "./hooks/useInvestigations";
 import { RolesProvider } from "./components/RoleTools";
 import { Status, TAB_META, Task, matchesText } from "./lib/domain";
 import { cresce } from "./lib/movimento";
+import { OnDemand, lazyPage, usePreload } from "./lib/lazyPage";
 import { Esqueleto } from "./components/Esqueleto";
 import type { Achado, Atalho } from "./components/BarraCelular";
 import { formatBR, parseISODate, todayISO } from "./lib/dates";
@@ -15,10 +16,6 @@ import { Button } from "./components/ui/button";
 import { EmptyState } from "./components/ui/card";
 import { NotificationBell } from "./components/NotificationBell";
 import { useNotifications, type Notice } from "./hooks/useNotifications";
-import { TaskFormModal } from "./components/TaskFormModal";
-import { PostponeModal } from "./components/PostponeModal";
-import { BoImportModal } from "./components/BoImportModal";
-import { AudienciaModal } from "./components/AudienciaModal";
 import { AudienciaBanner } from "./components/AudienciaPanel";
 import { ChangePasswordModal, ForcePasswordChange } from "./components/PasswordForm";
 import { ForceTwoFactor, SecurityModal } from "./components/SecurityViews";
@@ -26,23 +23,26 @@ import { Layout, View } from "./views/Layout";
 import { LoginView } from "./views/LoginView";
 import { SetupView } from "./views/SetupView";
 import { PainelView } from "./views/PainelView";
-import { TarefasView } from "./views/TarefasView";
-import { WorkflowView } from "./views/WorkflowView";
-import { DashboardView } from "./views/DashboardView";
-import { UsersView } from "./views/UsersView";
-import { TargetsView } from "./views/TargetsView";
-import { AuditView } from "./views/AuditView";
-import { TVPanel } from "./views/TVPanel";
-import { InvestigationsView } from "./views/InvestigationsView";
-import { InvestigationDetail } from "./views/InvestigationDetail";
-import { IntakePublicView } from "./views/IntakePublicView";
-import { OrganogramasView } from "./views/OrganogramasView";
 
-const carregaMapa = () => import("./views/MapaView");
-const carregaOsint = () => import("./views/OsintView");
-const MapaView = lazy(carregaMapa);
-const OsintView = lazy(() => carregaOsint().then((m) => ({ default: m.OsintView })));
-const FaceCompareView = lazy(() => import("./views/FaceCompareView").then((m) => ({ default: m.FaceCompareView })));
+// Só o Painel vem junto com o site; o resto é baixado quando a pessoa abre (ou antes, com o site à toa).
+const MapaView = lazyPage(() => import("./views/MapaView"));
+const OsintView = lazyPage(() => import("./views/OsintView").then((m) => ({ default: m.OsintView })));
+const FaceCompareView = lazyPage(() => import("./views/FaceCompareView").then((m) => ({ default: m.FaceCompareView })));
+const TarefasView = lazyPage(() => import("./views/TarefasView").then((m) => ({ default: m.TarefasView })));
+const WorkflowView = lazyPage(() => import("./views/WorkflowView").then((m) => ({ default: m.WorkflowView })));
+const DashboardView = lazyPage(() => import("./views/DashboardView").then((m) => ({ default: m.DashboardView })));
+const UsersView = lazyPage(() => import("./views/UsersView").then((m) => ({ default: m.UsersView })));
+const TargetsView = lazyPage(() => import("./views/TargetsView").then((m) => ({ default: m.TargetsView })));
+const AuditView = lazyPage(() => import("./views/AuditView").then((m) => ({ default: m.AuditView })));
+const TVPanel = lazyPage(() => import("./views/TVPanel").then((m) => ({ default: m.TVPanel })));
+const InvestigationsView = lazyPage(() => import("./views/InvestigationsView").then((m) => ({ default: m.InvestigationsView })));
+const InvestigationDetail = lazyPage(() => import("./views/InvestigationDetail").then((m) => ({ default: m.InvestigationDetail })));
+const IntakePublicView = lazyPage(() => import("./views/IntakePublicView").then((m) => ({ default: m.IntakePublicView })));
+const OrganogramasView = lazyPage(() => import("./views/OrganogramasView").then((m) => ({ default: m.OrganogramasView })));
+const BoImportModal = lazyPage(() => import("./components/BoImportModal").then((m) => ({ default: m.BoImportModal })));
+const AudienciaModal = lazyPage(() => import("./components/AudienciaModal").then((m) => ({ default: m.AudienciaModal })));
+const PostponeModal = lazyPage(() => import("./components/PostponeModal").then((m) => ({ default: m.PostponeModal })));
+const TaskFormModal = lazyPage(() => import("./components/TaskFormModal").then((m) => ({ default: m.TaskFormModal })));
 
 const TITLES: Record<View, [string, string]> = {
   painel: ["Painel operacional", "Calendário e demandas do dia"],
@@ -64,7 +64,7 @@ const intakeToken = typeof window !== "undefined" ? window.location.pathname.mat
 
 export default function App() {
   if (!supabaseConfigured) return <SetupView />;
-  if (intakeToken) return <IntakePublicView token={intakeToken} />;
+  if (intakeToken) return <Suspense fallback={<div className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin" /></div>}><IntakePublicView token={intakeToken} /></Suspense>;
   return <AuthenticatedApp />;
 }
 
@@ -102,13 +102,12 @@ function AuthenticatedApp() {
 
   const openStatus = (status: Status) => { setStatusFilter(status); setView("tarefas"); };
 
-  // Com a tela inicial pronta, baixa em segundo plano o código das telas pesadas (só código, nenhum dado de alvo).
-  const verMapa = data.canView("mapa"); const verOsint = data.canView("osint");
-  useEffect(() => {
-    if (data.loading || (navigator as any).connection?.saveData) return undefined;
-    const t = window.setTimeout(() => { if (verMapa) carregaMapa().catch(() => undefined); if (verOsint) carregaOsint().catch(() => undefined); }, 2500);
-    return () => window.clearTimeout(t);
-  }, [data.loading, verMapa, verOsint]);
+  // Com a tela inicial pronta, baixa em segundo plano o código das outras telas liberadas (só código, nenhum dado de alvo).
+  usePreload(!data.loading && data.accessReady, [
+    ...(data.canView("tarefas") ? [TarefasView, TaskFormModal] : []), ...(data.canView("alvos") ? [TargetsView] : []),
+    ...(data.canView("investigacoes") ? [InvestigationsView, InvestigationDetail] : []), ...(data.canView("rede") ? [OrganogramasView] : []),
+    ...(data.canView("mapa") ? [MapaView] : []), ...(data.canView("osint") ? [OsintView] : []),
+  ]);
 
   if (data.checkingSession) return <div className="grid min-h-screen place-items-center bg-pm-black text-pm-gold-light"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (!data.currentUser) return <><LoginView onLogin={data.login} /><ToastStack toasts={toasts} /></>;
@@ -197,7 +196,7 @@ function AuthenticatedApp() {
         ) : !firstAllowed ? (
           <EmptyState icon={FolderLock} title="Nenhuma aba liberada">Peça ao administrador para liberar o seu acesso.</EmptyState>
         ) : (
-          <ErrorBoundary resetKey={`${current}-${openInvestigationId}`}>
+          <ErrorBoundary resetKey={`${current}-${openInvestigationId}`}><Suspense fallback={<Esqueleto label="Carregando a tela" />}>
             {current === "painel" && (
               <PainelView data={data} selectedDate={selectedDate} setSelectedDate={selectDate} monthDate={monthDate} setMonthDate={setMonthDate}
                 onCreate={openCreate} onEdit={openEdit} onPostpone={setPostponing} onImportBo={() => setImportOpen(true)} onOpenStatus={openStatus} />
@@ -221,19 +220,19 @@ function AuthenticatedApp() {
             {current === "alvos" && <TargetsView focusId={targetFocus} onFocusDone={() => setTargetFocus("")} notify={notify} data={data} api={data.permissions.investigations ? investigations : undefined} onOpenInvestigation={(id) => { setView("investigacoes"); setOpenInvestigationId(id); window.scrollTo({ top: 0 }); }} />}
             {current === "usuarios" && <UsersView data={data} />}
             {current === "auditoria" && <AuditView data={data} />}
-          </ErrorBoundary>
+          </Suspense></ErrorBoundary>
         )}
       </Layout>
 
-      <TaskFormModal open={taskForm.open} task={taskForm.task} initialDate={taskForm.date} users={data.users} workflows={data.workflows}
-        currentUserId={data.currentUser.id} onClose={closeForm} onSubmit={submitTask} />
-      <PostponeModal task={postponing} today={data.today} onClose={() => setPostponing(null)} onConfirm={data.postponeTask} />
-      <BoImportModal open={importOpen} selectedDate={selectedDate} data={data} onClose={() => setImportOpen(false)}
-        onCreated={(date) => { notify("Demanda(s) criada(s) a partir do BO, com o PDF anexado."); if (date) { selectDate(date); setView("painel"); } }} />
-      <AudienciaModal open={audienciaOpen} data={data} onClose={() => setAudienciaOpen(false)} onCreated={(date) => { notify("Audiência cadastrada. O lembrete aparece no topo nos dias anteriores."); selectDate(date); setView("painel"); }} />
+      <OnDemand when={taskForm.open}><TaskFormModal open={taskForm.open} task={taskForm.task} initialDate={taskForm.date} users={data.users} workflows={data.workflows}
+        currentUserId={data.currentUser.id} onClose={closeForm} onSubmit={submitTask} /></OnDemand>
+      <OnDemand when={Boolean(postponing)}><PostponeModal task={postponing} today={data.today} onClose={() => setPostponing(null)} onConfirm={data.postponeTask} /></OnDemand>
+      <OnDemand when={importOpen}><BoImportModal open={importOpen} selectedDate={selectedDate} data={data} onClose={() => setImportOpen(false)}
+        onCreated={(date) => { notify("Demanda(s) criada(s) a partir do BO, com o PDF anexado."); if (date) { selectDate(date); setView("painel"); } }} /></OnDemand>
+      <OnDemand when={audienciaOpen}><AudienciaModal open={audienciaOpen} data={data} onClose={() => setAudienciaOpen(false)} onCreated={(date) => { notify("Audiência cadastrada. O lembrete aparece no topo nos dias anteriores."); selectDate(date); setView("painel"); }} /></OnDemand>
       <ChangePasswordModal login={data.currentUser.login} open={passwordOpen} onClose={() => setPasswordOpen(false)} onSubmit={data.changeOwnPassword} />
       <SecurityModal open={securityOpen} onClose={() => setSecurityOpen(false)} security={data.security} mySessions={data.mySessions} endOtherSessions={data.endOtherSessions} begin={data.totpBegin} confirm={data.totpConfirm} />
-      {tvOpen && canDemands && <TVPanel data={data} onClose={closeTv} />}
+      {tvOpen && canDemands && <Suspense fallback={null}><TVPanel data={data} onClose={closeTv} /></Suspense>}
       <ToastStack toasts={toasts} />
     </RolesProvider>
   );

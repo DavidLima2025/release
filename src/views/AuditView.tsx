@@ -9,6 +9,7 @@ import { addDays, formatDateTimeBR } from "../lib/dates";
 import type { AppData } from "../hooks/useAppData";
 import { SecurityPanel } from "../components/SecurityPanel";
 
+const NO_LOGS: AuditLog[] = [];
 const SECURITY = /falha|bloquead|senha/i;
 const USER_ADMIN = /usu[aá]rio/i;
 
@@ -47,7 +48,7 @@ export function AuditView({ data }: { data: AppData }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [from, to]);
 
-  const source = logs || data.auditLogs;
+  const source = logs || NO_LOGS;
   const people = useMemo(() => [...new Set(source.map((l) => l.user_name).filter(Boolean))].sort(), [source]);
   const filtered = source.filter((l) => (!user || l.user_name === user) && (!cat || category(l.action) === cat) && matchesText([l.action, l.details, l.user_name, l.user_role], query));
 

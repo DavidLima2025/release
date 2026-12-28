@@ -155,7 +155,7 @@ export function MergeModal({ open, authors, data, onClose, onDone }: Props) {
               <div key={a.id} className={`rounded-sm border bg-white p-2.5 ${isKeep ? "border-pm-black ring-2 ring-pm-gold" : on ? "border-pm-line" : "border-pm-line opacity-50"}`}>
                 <div className="flex gap-2.5">
                   <div className="grid h-20 w-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">
-                    {ph[0] ? <img src={data.getIntelFileUrl(ph[0].filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-7 w-7 text-pm-muted" />}
+                    {ph[0] ? <img src={data.getThumbUrl(ph[0].filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-7 w-7 text-pm-muted" />}
                   </div>
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="truncate text-sm font-bold">{a.name}</p>

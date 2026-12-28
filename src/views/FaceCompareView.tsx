@@ -445,7 +445,7 @@ function FaceSearch({ data, q, slot, arcReady, arcInfo, onCompare }: {
                   return (
                     <li key={h.authorId} className={`flex min-w-0 items-center gap-3 rounded-sm border p-2 ${h.similarity >= 0.28 ? "border-pm-gold/70" : "border-pm-line opacity-80"}`}>
                       <span className="w-5 shrink-0 text-center text-xs font-black text-pm-muted">{i + 1}</span>
-                      {ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-sm bg-pm-black object-cover" /> : <span className="h-16 w-16 shrink-0 rounded-sm bg-pm-line" />}
+                      {ph ? <img src={data.getThumbUrl(ph.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-sm bg-pm-black object-cover" /> : <span className="h-16 w-16 shrink-0 rounded-sm bg-pm-line" />}
                       <div className="min-w-0 flex-1">
                         <p className="font-bold [overflow-wrap:anywhere]">{au?.name || "Alvo removido"}{au?.alias ? <span className="font-semibold normal-case text-pm-muted"> ("{au.alias}")</span> : null}</p>
                         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded-sm px-1.5 py-0.5 font-black uppercase ${toneCls[v.tone]}`}>{v.label}</span><span className="text-pm-muted">cosseno {h.similarity.toFixed(3)}</span></p>

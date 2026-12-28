@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type * as React from "react";
 import { Camera, Check, CheckSquare, ChevronDown, Combine, Edit3, Eye, FolderInput, FolderOpen, Images, Inbox, Link2, MessageCircle, MoreVertical, Plus, ScanText, Search, Trash2, Upload, UserPlus, UserRound, X } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -18,8 +18,10 @@ import { ContextMenu, FolderModal, MenuItem, MoveModal } from "../components/Tar
 import { TargetFichaModal } from "../components/TargetFichaModal";
 import { indexReds } from "../lib/companions";
 import { cresce } from "../lib/movimento";
+import { makeThumb, wantsThumb } from "../lib/thumbs";
 import { DuplicatesModal, MergeModal, MergePicker, findDuplicates } from "../components/MergeAuthors";
 
+const STEP = 48;
 const EMPTY_AUTHOR = { name: "", alias: "", motherName: "", fatherName: "", birthDate: "", document: "", address: "", neighborhood: "", city: "Belo Horizonte", crimes: "", categoryId: "", status: "Suspeito", riskLevel: "Médio", notes: "", extra: {} as Record<string, string> };
 const riskTab = (risk: string) => (risk === "Alto" ? "bg-status-late text-white" : risk === "Médio" ? "bg-status-risk text-pm-black" : "bg-status-done text-white");
 
@@ -77,8 +79,26 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
   useEffect(() => { if (folderId !== "all" && folderId !== "none" && !folders.some((f) => f.id === folderId)) setFolderId("all"); }, [folders, folderId]);
 
   const orphan = (a: Author) => !a.categoryId || !folders.some((f) => f.id === a.categoryId);
+  const search = useDeferredValue(query); // digitar não trava enquanto a lista refaz
   const inFolder = authors.filter((a) => folderId === "all" || (folderId === "none" ? orphan(a) : a.categoryId === folderId));
-  const visible = inFolder.filter((a) => matchesText([a.name, a.alias, a.motherName, a.document, a.address, a.neighborhood, a.city, a.crimes, a.notes], query));
+  const visible = inFolder.filter((a) => matchesText([a.name, a.alias, a.motherName, a.document, a.address, a.neighborhood, a.city, a.crimes, a.notes], search));
+  // Capa de cada alvo, montada uma vez (antes procurava em todas as fotos, para cada card).
+  const covers = useMemo(() => {
+    const map = new Map<string, (typeof photos)[number]>();
+    for (const p of photos) if ((p.category || "perfil") === "perfil" && !map.has(p.authorId)) map.set(p.authorId, p);
+    return map;
+  }, [photos]);
+  // Desenha de 48 em 48 conforme a pessoa rola; busca, seleção e contagem continuam sobre a lista inteira.
+  const [shown, setShown] = useState(STEP);
+  useEffect(() => setShown(STEP), [folderId, search]);
+  const more = visible.length > shown;
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!more || !endRef.current) return undefined;
+    const seen = new IntersectionObserver((e) => { if (e[0].isIntersecting) setShown((n) => n + STEP); }, { rootMargin: "1200px" });
+    seen.observe(endRef.current);
+    return () => seen.disconnect();
+  }, [more, shown]);
   const folderName = (id: string) => folders.find((f) => f.id === id)?.name || "Sem pasta";
 
   const openCreate = () => { setEditing(null); setForm({ ...EMPTY_AUTHOR, categoryId: folderId !== "all" && folderId !== "none" ? folderId : folders[0]?.id || "" }); setPhoto(null); setFormOpen(true); };
@@ -239,8 +259,9 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
           {!folders.length && <EmptyState icon={FolderOpen} title="Crie a primeira pasta">As pastas organizam os alvos por modalidade criminal.</EmptyState>}
           {folders.length > 0 && visible.length === 0 && <EmptyState icon={UserRound} title="Nenhum card nesta pasta" />}
           <div className={`grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 ${firstLoad ? "anim-stagger" : ""}`}>
-            {visible.map((author) => {
-              const cover = photos.find((p) => p.authorId === author.id && (p.category || "perfil") === "perfil");
+            {visible.slice(0, shown).map((author) => {
+              const cover = covers.get(author.id);
+              const needsThumb = Boolean(cover && wantsThumb(cover) && !data.hasThumb(cover.filePath));
               const checked = sel.has(author.id);
               const menuOpen = menu?.kind === "card" && menu.author.id === author.id;
               const bos = bosByAuthor.get(author.id)?.bos || 0;
@@ -254,7 +275,8 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
                   onKeyDown={(e) => { if (e.key === "Enter") abreFicha(author); }}
                   className={`group relative flex cursor-pointer select-none flex-col overflow-hidden rounded-sm border bg-white text-left transition hover:border-pm-gold hover:shadow-panel ${checked ? "border-pm-gold ring-2 ring-pm-gold" : menuOpen ? "border-pm-black" : "border-pm-line"}`}>
                   <div className="relative aspect-[4/5] overflow-hidden bg-pm-sand">
-                    {cover ? <img src={data.getIntelFileUrl(cover.filePath)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
+                    {cover ? <img key={needsThumb ? "original" : "leve"} src={data.getThumbUrl(cover.filePath) || undefined} alt="" loading="lazy" decoding="async" draggable={false}
+                      {...(needsThumb ? { crossOrigin: "anonymous" as const, onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => makeThumb(cover.filePath, e.currentTarget) } : {})} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="grid h-full w-full place-items-center"><UserRound className="h-10 w-10 text-pm-muted" /></div>}
                     <button type="button" aria-label={checked ? "Desmarcar" : "Selecionar"} onClick={(e) => { e.stopPropagation(); toggleSel(author.id); }}
                       className={`${sel.size ? "" : "pm-mouse-only"} absolute left-1.5 top-1.5 z-10 grid h-6 w-6 place-items-center rounded-sm border-2 transition ${checked ? "border-pm-gold bg-pm-gold text-pm-black" : "border-white/80 bg-pm-black/40 text-transparent opacity-0 group-hover:opacity-100"} ${sel.size ? "opacity-100" : ""}`}>
                       <Check className="h-3.5 w-3.5" />
@@ -275,6 +297,7 @@ export function TargetsView({ data, api, onOpenInvestigation, notify, focusId, o
               );
             })}
           </div>
+          {more && <div ref={endRef} className="py-4 text-center text-xs text-pm-muted">Carregando mais alvos…</div>}
         </CardContent>
       </Card>
 

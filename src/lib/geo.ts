@@ -198,7 +198,7 @@ export function hotspots<T extends LatLng>(points: T[], meters = 300) {
 /** Busca de endereço (OpenStreetMap / Nominatim, gratuito). Serve de ponto de partida: confira no satélite. */
 export async function geocodeAddress(query: string): Promise<(LatLng & { label: string })[]> {
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(query)}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) return [];
   const rows = await res.json();
   return (rows || []).map((r: any) => ({ lat: +r.lat, lng: +r.lon, label: r.display_name as string })).filter((r: any) => valid(r.lat, r.lng));

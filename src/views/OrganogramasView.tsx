@@ -36,7 +36,7 @@ function peopleOf(targets: InvestigationTarget[], data: AppData, api: Investigat
     const ev = t.evidence.filter((e) => !e.role || e.role === t.role);
     const confidence = ev.length ? rank.find((c) => ev.some((e) => (e.confidence || "provavel") === c)) : undefined;
     m.set(t.id, {
-      name: a?.name || t.label || "NÃO IDENTIFICADO", alias: a?.alias || "", photo: ph ? data.getIntelFileUrl(ph.filePath) : undefined, role: t.role, area: t.area,
+      name: a?.name || t.label || "NÃO IDENTIFICADO", alias: a?.alias || "", photo: ph ? data.getThumbUrl(ph.filePath) : undefined, role: t.role, area: t.area,
       evidence: t.evidence.length, bos: a ? redsCount(a.id, data.authors, data.authorReports, api.items).length : 0, unknown: !a, status: groupStatus(t), confidence,
     });
   }

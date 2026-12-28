@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ArchiveRestore, Database, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card, CardContent, SectionHeader } from "./ui/card";
-import { supabase } from "../supabase";
+import { INTEL_BUCKET, supabase } from "../supabase";
+import { thumbPath } from "../lib/thumbs";
 import { files } from "../lib/files";
 import type { AppData } from "../hooks/useAppData";
 
@@ -45,7 +46,7 @@ export function SecurityPanel({ data }: { data: AppData }) {
     // Devolve os arquivos que estavam na lixeira do armazenamento.
     const byBucket: Record<string, string[]> = {};
     (((res as any)?.files || []) as { bucket: string; path: string }[]).forEach((f) => { (byBucket[f.bucket] ||= []).push(f.path); });
-    for (const [b, ps] of Object.entries(byBucket)) if (ps.length) await files.from(b).restore(ps);
+    for (const [b, ps] of Object.entries(byBucket)) if (ps.length) { await files.from(b).restore(ps); if (b === INTEL_BUCKET) await files.from(b).restore(ps.map(thumbPath)); }
     setBusy("");
     data.reload();
     load();
@@ -59,7 +60,7 @@ export function SecurityPanel({ data }: { data: AppData }) {
     const list = ((res as any)?.files || []) as { bucket: string; path: string }[];
     const byBucket: Record<string, string[]> = {};
     list.forEach((f) => { (byBucket[f.bucket] ||= []).push(f.path); });
-    for (const [b, ps] of Object.entries(byBucket)) await files.from(b).purge(ps);
+    for (const [b, ps] of Object.entries(byBucket)) { await files.from(b).purge(ps); if (b === INTEL_BUCKET) await files.from(b).purge(ps.map(thumbPath)); }
     setBusy("");
     load();
   };

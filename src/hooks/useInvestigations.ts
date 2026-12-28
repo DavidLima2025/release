@@ -1,3 +1,4 @@
+import { watchData } from "../lib/dataVersion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INVESTIGATION_BUCKET, supabase } from "../supabase";
 import { safeFileName, Author } from "../lib/domain";
@@ -118,8 +119,7 @@ export function useInvestigations(data: AppData, notify: Notify) {
   useEffect(() => {
     if (!enabled) return undefined;
     load();
-    const timer = window.setInterval(load, 30000);
-    return () => window.clearInterval(timer);
+    return watchData("levantamentos", load);
   }, [enabled, load, data.currentUser?.id]);
 
   const audit = (action: string, details: string) => {

@@ -474,7 +474,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
       <div key={a.id} role="button" tabIndex={0} onClick={() => !inside && togglePick(a.id)} onKeyDown={(e) => e.key === "Enter" && !inside && togglePick(a.id)}
         className={`flex items-center gap-2 rounded-sm border p-1.5 text-left ${inside ? "border-pm-line bg-pm-sand/40 opacity-60" : on ? "cursor-pointer border-pm-gold bg-pm-gold/15" : "cursor-pointer border-pm-line bg-white hover:border-pm-gold"}`}>
         <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#7A6C45]" checked={on || inside} disabled={inside} readOnly tabIndex={-1} />
-        <div className="grid h-11 w-9 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-4 w-4 text-pm-muted" />}</div>
+        <div className="grid h-11 w-9 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{ph ? <img src={data.getThumbUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-4 w-4 text-pm-muted" />}</div>
         <div className="min-w-0 flex-1 text-xs">
           <p className="truncate text-[13px] font-bold leading-tight">{a.name}</p>
           <p className="truncate text-pm-muted">{[a.alias && `"${a.alias}"`, a.document, folderName(a.categoryId)].filter(Boolean).join(" · ") || "—"}</p>
@@ -497,7 +497,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
       const ev = t.evidence.filter((e) => !e.role || e.role === t.role);
       const confidence = ev.length ? rank.find((c) => ev.some((e) => (e.confidence || "provavel") === c)) : undefined;
       m.set(t.id, {
-        name: a?.name || t.label || "NÃO IDENTIFICADO", alias: a?.alias || "", photo: ph ? data.getIntelFileUrl(ph.filePath) : undefined, role: t.role, area: t.area,
+        name: a?.name || t.label || "NÃO IDENTIFICADO", alias: a?.alias || "", photo: ph ? data.getThumbUrl(ph.filePath) : undefined, role: t.role, area: t.area,
         evidence: t.evidence.length, bos: a ? redsCount(a.id, data.authors, data.authorReports, api.items).length : 0, unknown: !a, status: groupStatus(t), confidence,
       });
     }
@@ -584,7 +584,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
                 dragMode={dragMode} onLinkDrop={(t, to) => setLinkPair({ from: t.id, to })}
                 onDropOnTarget={(t, parentId) => api.updateTarget(t, { parentId })}
                 onDropOnGroup={(t, key) => api.updateTarget(t, groupDropPatch(t, key))} />
-            : <Organogram targets={targets} links={links} authors={data.authors} photos={data.authorPhotos} photoUrl={data.getIntelFileUrl} selectedId={selected} onSelect={(t) => setSelected(t.id)}
+            : <Organogram targets={targets} links={links} authors={data.authors} photos={data.authorPhotos} photoUrl={data.getThumbUrl} selectedId={selected} onSelect={(t) => setSelected(t.id)}
                 onReparent={(t, parentId) => api.updateTarget(t, { parentId })} onOpen={(t) => setFicha(authorOf(t) || null)} />}
           {orgView === "quadro" && targets.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] font-semibold text-pm-muted">
@@ -674,7 +674,7 @@ function TargetsTab({ data, api, inv, targets, links }: { data: AppData; api: In
                   {/* Linha compacta: foto, nome, papel/chefe e ações; toque para abrir */}
                   <div className="flex items-center gap-1 p-2">
                     <button type="button" aria-expanded={isOpen} onClick={() => { if (!isOpen) setSelected(t.id); toggleRow(t.id); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{photo ? <img src={data.getIntelFileUrl(photo.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-5 w-5 text-pm-muted" />}</span>
+                      <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">{photo ? <img src={data.getThumbUrl(photo.filePath)} alt="" className="h-full w-full object-cover" /> : <Users className="h-5 w-5 text-pm-muted" />}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-bold leading-tight [overflow-wrap:anywhere]">{a ? a.name : t.label || "NÃO IDENTIFICADO"}{status && <span className="ml-2 rounded-sm bg-pm-black px-1.5 py-0.5 align-middle text-[10px] text-pm-gold-light">{status}</span>}{!a && <span className="ml-2 rounded-sm border border-pm-line px-1.5 py-0.5 align-middle text-[10px] text-pm-muted">não identificado</span>}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-pm-muted">

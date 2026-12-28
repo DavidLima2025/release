@@ -72,7 +72,7 @@ export function useIntake(data: AppData, notify: Notify, enabled = true) {
   useEffect(() => {
     load();
     if (!enabled) return undefined;
-    const timer = window.setInterval(load, 60000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 60000);
     return () => window.clearInterval(timer);
   }, [load, enabled]);
 
