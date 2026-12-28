@@ -172,7 +172,7 @@ function prisao(nome: string, pubs: Publicacao[], s: Sentenca | null): string {
   const prev = evs.find((x) => x.e.tipo === "preventiva"); const cust = evs.some((x) => x.e.custodia && x.e.tipo === u.e.tipo) ? ", na audiência de custódia" : "";
   const torn = tem("tornozeleira") ? ", com tornozeleira" : "";
   if (evs.some((x) => x.k === u.k && x.e.tipo === "solto" && /prisao domiciliar/.test(plano(x.e.trecho)))) return `Prisão domiciliar em ${quando}${torn}`; // alvará só para ir para casa
-  if (tem("solto")) { const d = prev && prev.k < u.k ? dias(prev.e.data || prev.em, u.e.data || u.em) : 0; return `Soltura em ${quando}${cust}${torn}${d > 0 ? `, após cerca de ${d} dias de preventiva` : ""}`; }
+  if (tem("solto")) { const d = prev && prev.k < u.k && /^…?conver/i.test(prev.e.trecho) ? /* só da conversão do flagrante: decreto pode demorar a ser cumprido */ dias(prev.e.data || prev.em, u.e.data || u.em) : 0; return `Soltura em ${quando}${cust}${torn}${d > 0 ? `, após cerca de ${d} dias de preventiva` : ""}`; }
   // Prisão anterior a uma sentença que a encerrou ou deixou recorrer solto não é a situação de hoje.
   if (s && u.em < s.em) { if (condenado && s.livre) return "Pode recorrer em liberdade"; if (!condenado) return tem("preventiva") ? `Teve preventiva em ${br(u.e.data || u.em)}, antes desta decisão` : ""; }
   if (tem("domiciliar")) return `Prisão domiciliar em ${quando}${torn}`;
