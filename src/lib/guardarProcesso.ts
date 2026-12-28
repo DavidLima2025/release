@@ -83,3 +83,25 @@ export async function preencherPeloPdf(author: { id: string; name: string }, num
   return error ? "" : [r.outcome === "andamento" ? r.prison || DESFECHOS.andamento : titulo(r), r.crime].filter(Boolean).join(", ");
 }
 export const descricaoBaixada = (ato: Leitura["ato"], numero: string) => `Processo judicial: ${ato === "aviso" ? "Documento" : ATO_NOME[ato]} baixada do tribunal${numero ? `, ${numero}` : ""}`;
+
+export type DocFicha = { id: string; process_number: string; doc_type: string; published_on: string | null };
+/** Documentos do PJe deste alvo, sem o texto. */
+export async function lerDocs(authorId: string): Promise<DocFicha[]> {
+  const { data, error } = await supabase.from("court_findings").select("id,process_number,doc_type,published_on").eq("author_id", authorId).eq("status", "confirmado").like("source_id", "pje-%").neq("doc_type", "Movimentação").order("published_on", { ascending: false });
+  if (error) return []; // sem a aba Osint não vê as decisões
+  return (data || []) as DocFicha[];
+}
+/** Monta o PDF de uma decisão na hora, a partir do texto guardado. */
+export async function pdfDoDocumento(data: AppData, alvo: string, id: string): Promise<Blob> {
+  const { data: x, error } = await supabase.from("court_findings").select(COLS).eq("id", id).single();
+  if (error || !x) throw error || new Error("sem documento");
+  const i = lido(x);
+  const [{ renderProcesso }, { loadImage }] = await Promise.all([import("./report/processo"), import("../hooks/useInvestigations")]);
+  const bytes = await renderProcesso({
+    logo: (await loadImage("/logo-si.png", true)) as ReportImage | undefined, target: alvo, number: i.process_number, tribunal: i.tribunal, className: frase(i.class_name), organ: i.organ, check: [], parties: i.parties.map((p) => p.nome).slice(0, 20), signals: [],
+    source: "Fonte: consulta pública do PJe do TJMG. Texto do documento publicado pelo tribunal; não substitui a cópia assinada. Confira a situação atual no tribunal.",
+    publications: [{ date: dia(i.published_on), type: i.doc_type, decision: true, missing: false, organ: "", body: i.body, link: "" }],
+    generatedBy: data.currentUser?.warName || data.currentUser?.name || "", generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
+  });
+  return new Blob([bytes as BlobPart], { type: "application/pdf" });
+}
