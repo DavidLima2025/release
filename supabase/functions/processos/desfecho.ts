@@ -64,3 +64,38 @@ function outro(nome: string, classe: string, texto: string, tipo: TipoDesfecho, 
 export function desfechosEm(nome: string, classe: string, texto: string): Indicio[] {
   return [condenacao(nome, classe, texto), ...OUTROS.map(([tipo, re]) => outro(nome, classe, texto, tipo, re))].filter((x): x is Indicio => Boolean(x));
 }
+
+// ---------- Prisão, soltura e medidas ----------
+export type TipoPrisao = "preventiva" | "solto" | "tornozeleira" | "retirada" | "domiciliar" | "descumpriu";
+export const PRISAO_NOME: Record<TipoPrisao, string> = { preventiva: "Prisão preventiva", solto: "Soltura", tornozeleira: "Tornozeleira eletrônica", retirada: "Fim da tornozeleira", domiciliar: "Prisão domiciliar", descumpriu: "Descumprimento de medida" };
+export type EventoPrisao = { tipo: TipoPrisao; trecho: string; data: string; custodia: boolean; perto: boolean };
+const PRISOES: [TipoPrisao, RegExp][] = [
+  ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o|ou|ada|ando)\b[^.;]{0,30}\bprisao preventiva|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|custodia|preventiva)\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
+  ["solto", /\bconced(?:o|eu|ida|endo)\b[^.;]{0,30}\bliberdade provisoria|\bexpe\w+[^.;]{0,40}\balvara de soltura|\balvara de soltura (?:ja |clausulado |devidamente )?(?:foi|expedido|cumprido)|\brevog(?:o|ou|ada|ando)\b[^.;]{0,25}\b(?:prisao|custodia)\b|\brelax(?:o|ou|ada|ando)\b[^.;]{0,20}\b(?:prisao|flagrante)\b|\b(?:posto|colocad[oa]) em liberdade\b/g],
+  ["retirada", /\b(?:expirad\w+|revog(?:o|ou|ada)|retirada|dispens(?:o|ou|ada)|cessad\w+)\b[^.;]{0,60}(?:monitora(?:cao|mento) eletronic|tornozeleira)/g],
+  ["descumpriu", /\bdescumpr\w+[^.;]{0,70}(?:monitora(?:cao|mento)|tornozeleira|medidas? cautelar|medida protetiva)|\bincidentes? informad\w+[^.;]{0,80}monitoramento/g],
+  ["tornozeleira", /\b(?:imp(?:onho|os|osta|ostas)|fix(?:o|ou|ada)|aplic(?:o|ou|ada)|determino|mediante|substitu\w+|cautelar\w*|seguintes medidas|cumprimento)\b[^.]{0,260}?(?:monitora(?:cao|mento) eletronic|tornozeleira)|\bmonitora(?:cao|mento) eletronic\w* pelo prazo|\bcentral de monitoramento eletronico/g],
+  ["domiciliar", /\b(?:conced(?:o|eu|ida|endo)|substitu(?:o|iu|ida|indo)|convert(?:o|eu|ida)|encontra em|cumpr(?:e|indo) (?:em )?)\b[^.;]{0,50}\bprisao domiciliar/g],
+];
+const PEDIDO = /(?:\brequer\w*|pleite\w*|\bpede\w*|\bpedi(?:u|ram)\b|\bpugn\w*|postul\w*|pedido d[ea]|opin\w*|represent\w* pel|sob pena d[ea]|parecer|subsidiariamente|\bcaso\b|\bse for\b|\bpara que seja\b|\bindefir\w*|\bindeferi\w*|\bnega\w*)[^.;]{0,70}$|\bnao (?:foi|ha|houve|se)[^.;]{0,20}$/;
+
+/** Prisão, soltura e tornozeleira citadas na publicação. Vale para a data do texto: a situação pode ter mudado depois. */
+export function prisoesEm(nome: string, classe: string, orgao: string, texto: string): EventoPrisao[] {
+  const o = (texto || "").normalize("NFC"); const t0 = plano(o); const t = t0.length === o.length ? t0 : o.toLowerCase();
+  if (!CRIMINAL.test(plano(classe)) && !/prisao|flagrante/.test(t)) return [];
+  if (/alimentos|execucao de alimentos/.test(plano(classe))) return [];
+  const chave = plano(nome).trim(); const out: EventoPrisao[] = []; const orgCust = /custodia/.test(plano(orgao));
+  for (const [tipo, re] of PRISOES) {
+    if (tipo === "tornozeleira" && out.some((e) => e.tipo === "retirada")) continue;
+    for (const m of t.matchAll(re)) {
+      const at = m.index!; const fim = at + m[0].length;
+      if (PEDIDO.test(t.slice(Math.max(0, at - 90), at))) continue;
+      const ini = Math.max(0, at - 90); const volta = t.slice(Math.max(0, at - 220), fim + 160);
+      const d = t.slice(fim, fim + 60).match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
+      out.push({ tipo, trecho: `${ini ? "…" : ""}${o.slice(ini, Math.min(o.length, Math.max(fim, at + 60) + 130)).replace(/\s+/g, " ").trim()}${o.length > Math.max(fim, at + 60) + 130 ? "…" : ""}`, data: d ? `${d[3]}-${d[2]}-${d[1]}` : "",
+        custodia: orgCust || /audiencias? de custodia|juizo da custodia|central de custodias?|plantao[^.]{0,20}custodia/.test(volta), perto: chave.length > 5 && t.slice(Math.max(0, at - 600), fim + 420).replace(/\s+/g, " ").includes(chave) });
+      break;
+    }
+  }
+  return out;
+}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardCopy, Edit3, Gavel, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ClipboardCopy, Edit3, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
-import { DEFINITIVO, DESFECHOS, lerResultados, resumo, textoParaBO, TIPO_NOME, type Definitivo, type Desfecho, type Indicio, type Resultado } from "../lib/resultados";
+import { DEFINITIVO, DESFECHOS, lerResultados, resumo, textoParaBO, TIPO_NOME, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Indicio, type Resultado } from "../lib/resultados";
 import { Button } from "./ui/button";
 import { Input, Select } from "./ui/input";
 import { Modal } from "./ui/modal";
@@ -66,6 +66,27 @@ export function ResultadoModal({ registro, onClose, onSaved, data }: { registro:
 }
 const Campo = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="block text-sm"><span className="mb-1 block font-bold">{label}</span>{children}</label>;
 
+export type PrisaoLida = EventoPrisao & { publicado: string; processo?: string };
+const ICONE = { preventiva: Lock, solto: LockOpen, tornozeleira: Radio, retirada: LockOpen, domiciliar: Lock, descumpriu: TriangleAlert };
+/** Linha do tempo de prisão, soltura e medidas, da mais recente para a mais antiga. */
+export function ListaPrisoes({ eventos }: { eventos: PrisaoLida[] }) {
+  return (
+    <div className="rounded-sm border border-pm-line bg-white">
+      <p className="border-b border-pm-line px-3 py-2 text-sm font-bold">Prisão e soltura</p>
+      <ul className="divide-y divide-pm-line">{eventos.slice(0, 8).map((e, i) => { const Icon = ICONE[e.tipo]; return (
+        <li key={i} className="flex gap-3 px-3 py-2.5">
+          <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${e.tipo === "preventiva" || e.tipo === "descumpriu" ? "text-status-late" : e.tipo === "solto" || e.tipo === "retirada" ? "text-status-done" : "text-pm-gold-dark"}`} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold">{PRISAO_NOME[e.tipo]}{e.custodia ? ", na audiência de custódia" : ""}</p>
+            <p className="text-xs text-pm-muted">{e.data ? `Data no texto: ${formatBR(e.data)}. ` : ""}{e.publicado ? `Publicado em ${formatBR(e.publicado)}.` : ""}{e.processo ? ` Processo ${e.processo}.` : ""}{e.perto ? "" : " O nome do alvo não aparece perto: pode ser de outro réu."}</p>
+            <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{e.trecho}</p>
+          </div>
+        </li>); })}</ul>
+      <p className="border-t border-pm-line px-3 py-2 text-xs text-pm-muted">Vale para a data da publicação. A situação de hoje pode ser outra: confira no BNMP e no sistema prisional.</p>
+    </div>
+  );
+}
+
 /** Bloco da ficha: resultados já conferidos e a frase pronta para o BO. */
 export function SituacaoJudicial({ author, data }: { author: { id: string; name: string }; data: AppData }) {
   const canEdit = data.permissions.edit;
@@ -73,6 +94,20 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [prisoes, setPrisoes] = useState<PrisaoLida[]>([]);
+  // Só dos processos já confirmados como deste alvo, e só para quem tem a aba Osint.
+  const verPrisoes = data.canView("osint");
+  useEffect(() => {
+    let vivo = true; setPrisoes([]);
+    if (verPrisoes) supabase.from("court_findings").select("process_number,class_name,organ,published_on,body").eq("author_id", author.id).eq("status", "confirmado").then(({ data: rows }) => {
+      if (!vivo || !rows) return;
+      const vistos = new Set<string>();
+      setPrisoes(rows.flatMap((r: any) => prisoesEm(author.name, r.class_name, r.organ, r.body).map((e) => ({ ...e, publicado: r.published_on || "", processo: r.process_number })))
+        .sort((a, b) => (b.data || b.publicado).localeCompare(a.data || a.publicado))
+        .filter((e) => { const k = `${e.processo}|${e.tipo}|${e.data || e.publicado}`; if (vistos.has(k)) return false; vistos.add(k); return true; }));
+    });
+    return () => { vivo = false; };
+  }, [author.id, verPrisoes]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(() => lerResultados(author.id).then((r) => { setRs(r); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
   useEffect(() => { setRs(null); setCopiado(false); load(); }, [load]);
   const cond = (rs || []).filter((r) => r.outcome === "condenado");
@@ -108,6 +143,7 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
             <Button className="mt-2" size="sm" variant="gold" onClick={copiar}><ClipboardCopy />{copiado ? "Copiado" : "Copiar para o BO"}</Button>
           </div>}
         </div>}
+      {prisoes.length > 0 && <div className="mt-3"><ListaPrisoes eventos={prisoes} /></div>}
       <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={load} />
     </div>
   );

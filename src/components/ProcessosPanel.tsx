@@ -5,8 +5,8 @@ import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "../lib/report/model";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
-import { DESFECHOS, desfechosEm, lerResultados, TIPO_NOME, type Indicio, type Resultado, type TipoDesfecho } from "../lib/resultados";
-import { ResultadoModal, type Registro } from "./ResultadoJudicial";
+import { DESFECHOS, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, TIPO_NOME, type TipoPrisao, type Indicio, type Resultado, type TipoDesfecho } from "../lib/resultados";
+import { ListaPrisoes, ResultadoModal, type PrisaoLida, type Registro } from "./ResultadoJudicial";
 import { BAIXADA, SubirDecisoes, type Vinculo } from "./SubirDecisoes";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
@@ -15,7 +15,7 @@ import { Input, Select } from "./ui/input";
 type Busca = { author_id: string; status: "fila" | "buscando" | "pronto" | "erro" | "sem_dados"; all_courts: boolean; searched_at: string | null; used_cpf: boolean; used_name: boolean; total_name: number | null; found: number; error: string | null };
 type Match = "cpf" | "dados" | "nome" | "diverge";
 type Achado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: Match; match_notes: string[]; status: "novo" | "confirmado"; body: string; lido: Leitura };
-type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; desf: Indicio[]; ultima: string; resultado?: Resultado };
+type Processo = { key: string; authorId: string; name: string; number: string; match: Match; notes: string[]; items: Achado[]; decisoes: Achado[]; falta: Achado[]; sinais: string[]; guardado: boolean; mesmo: boolean; desf: Indicio[]; pris: PrisaoLida[]; ultima: string; resultado?: Resultado };
 
 const PJE = "https://pje-consulta-publica.tjmg.jus.br/";
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,status";
@@ -41,6 +41,7 @@ async function todas<T>(tabela: string, colunas: string, novo = false): Promise<
   }
 }
 
+type Filtro = TipoDesfecho | TipoPrisao | "custodia" | "registrar" | "";
 type Tipo = "decisoes" | "falta" | "outros" | "";
 /** Busca os alvos no Diário de Justiça Eletrônico Nacional. O servidor trabalha sozinho; aqui se escolhe quem buscar e se confere o que achou. */
 export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "resultados"; data: AppData; notify: (text: string, tone?: any) => void }) {
@@ -53,7 +54,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
   const [todosTribunais, setTodosTribunais] = useState(false);
   const [filtro, setFiltro] = useState<Match | "">("");
   const [tipo, setTipo] = useState<Tipo>("decisoes");
-  const [desfecho, setDesfecho] = useState<TipoDesfecho | "registrar" | "">("");
+  const [desfecho, setDesfecho] = useState<Filtro>("");
   const res = modo === "resultados";
   const [resultados, setResultados] = useState<Resultado[]>([]);
   const [registro, setRegistro] = useState<Registro | null>(null);
@@ -144,18 +145,22 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
         if (!v || peso(d) > peso(v)) melhores.set(d.tipo, d);
       }
       const desf = [...melhores.values()];
+      const vistosP = new Set<string>();
+      const pris = todos.flatMap((x) => prisoesEm(nome.get(x.author_id)!, x.class_name, x.organ, x.body).map((e) => ({ ...e, publicado: x.published_on || "" })))
+        .sort((x, y) => (y.data || y.publicado).localeCompare(x.data || x.publicado))
+        .filter((e) => { const k = `${e.tipo}|${e.data || e.publicado}`; if (vistosP.has(k)) return false; vistosP.add(k); return true; });
       // Já está na ficha e não falta nada: some da lista.
-      if (!novos.length && !falta.length && !desf.length && !resultado) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, desf, ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
+      if (!novos.length && !falta.length && !desf.length && !pris.length && !resultado) continue;
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, desf, pris, ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
         decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
     return out.sort((x, y) => Number(x.guardado) - Number(y.guardado) || ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match) || x.name.localeCompare(y.name, "pt-BR") || (y.items[0].published_on || "").localeCompare(x.items[0].published_on || ""));
   }, [achados, data.authors, data.authorReports, resultados]);
   const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
-  const doDesfecho = (p: Processo, d: TipoDesfecho | "registrar" | "") => (d === "registrar" ? p.guardado && !p.resultado : !d || p.desf.some((x) => x.tipo === d) || (d === "condenacao" ? p.resultado?.outcome === "condenado" : d === "absolvicao" ? p.resultado?.outcome === "absolvido" : d === "rejeicao" ? p.resultado?.outcome === "rejeitada" : d === "punibilidade" ? p.resultado?.outcome === "punibilidade" : p.resultado?.outcome === "arquivado"));
+  const doDesfecho = (p: Processo, d: Filtro) => (d === "registrar" ? p.guardado && p.desf.length > 0 && !p.resultado : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : !d || p.desf.some((x) => x.tipo === d) || (d === "condenacao" ? p.resultado?.outcome === "condenado" : d === "absolvicao" ? p.resultado?.outcome === "absolvido" : d === "rejeicao" ? p.resultado?.outcome === "rejeitada" : d === "punibilidade" ? p.resultado?.outcome === "punibilidade" : p.resultado?.outcome === "arquivado"));
   // Aba de resultados: tudo que indica o fim do processo, o mais recente primeiro; quem é certamente o alvo antes de possível homônimo.
-  const comDesfecho = processos.filter((p) => p.desf.length || p.resultado).sort((x, y) => Number(y.guardado || y.mesmo) - Number(x.guardado || x.mesmo) || y.ultima.localeCompare(x.ultima));
+  const comDesfecho = processos.filter((p) => p.desf.length || p.pris.length || p.resultado).sort((x, y) => Number(y.guardado || y.mesmo) - Number(x.guardado || x.mesmo) || y.ultima.localeCompare(x.ultima));
   const deTipo = res ? comDesfecho.filter((p) => doDesfecho(p, desfecho)) : processos.filter((p) => doTipo(p, tipo));
   const conta = (k: Match) => deTipo.filter((p) => p.match === k).length;
   const vistos = deTipo.filter((p) => !filtro || p.match === filtro);
@@ -242,7 +247,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
 
   return (
     <div className="space-y-4">
-      {res && <p className="text-sm text-pm-muted">Processos em que o texto indica condenação, absolvição, denúncia rejeitada, punibilidade extinta ou arquivamento. Decisão nova de alvo com CPF igual, ou de processo que já está na ficha, avisa no sino.</p>}
+      {res && <p className="text-sm text-pm-muted">Processos em que o texto indica condenação, absolvição, denúncia rejeitada, arquivamento, prisão preventiva, soltura ou tornozeleira. Decisão nova de alvo com CPF igual, ou de processo que já está na ficha, avisa no sino.</p>}
       {!res && canEdit && <Card><CardContent className="space-y-3 p-4">
         <div>
           <h2 className="font-bold">Buscar processos dos alvos</h2>
@@ -273,7 +278,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
 
       {(res ? comDesfecho.length : processos.length) > 0 && <>
         {res && <div role="group" aria-label="Resultado" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-          {([["", "Todos"], ...Object.entries(TIPO_NOME), ["registrar", "Falta registrar"]] as [TipoDesfecho | "registrar" | "", string][]).map(([k, l]) => [k, l, comDesfecho.filter((p) => doDesfecho(p, k)).length] as const).filter(([k, , n]) => n || !k).map(([k, l, n]) => (
+          {([["", "Todos"], ...Object.entries(TIPO_NOME), ...Object.entries(PRISAO_NOME), ["custodia", "Audiência de custódia"], ["registrar", "Falta registrar"]] as [Filtro, string][]).map(([k, l]) => [k, l, comDesfecho.filter((p) => doDesfecho(p, k)).length] as const).filter(([k, , n]) => n || !k).map(([k, l, n]) => (
             <button key={k} type="button" aria-pressed={desfecho === k} onClick={() => { setDesfecho(k); setFiltro(""); setLimite(30); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${desfecho === k ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white text-pm-ink"}`}>{l} <span className="opacity-70">{n}</span></button>
           ))}
         </div>}
@@ -293,7 +298,7 @@ export function ProcessosPanel({ data, notify, modo }: { modo: "processos" | "re
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
       <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={() => { notify("Resultado salvo na ficha do alvo."); load(); }} />
-      {res ? !comDesfecho.length && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">Nenhuma condenação ou absolvição encontrada até agora.</CardContent></Card> : !processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
+      {res ? !comDesfecho.length && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">Nada encontrado até agora.</CardContent></Card> : !processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
       <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
     </div>
   );
@@ -320,6 +325,7 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult
         <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{d.trecho}</p>
         <p className="mt-1 text-xs font-bold">{d.perto ? "O nome do alvo aparece perto deste trecho." : "O nome do alvo não aparece perto. Pode ser de outro réu."}</p>
       </div>)}
+      {p.pris.length > 0 && <ListaPrisoes eventos={p.pris} />}
       {!p.resultado && !p.desf.length && p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
       {p.decisoes.map((i) => <Decisao key={i.id} i={i} />)}
       {outros.length > 0 && <>
@@ -334,7 +340,7 @@ function Linha({ p, total, busy, canEdit, onConfirm, onDiscard, onOpen, onResult
         {canEdit && !p.guardado && <Button size="sm" variant="gold" disabled={Boolean(busy)} onClick={onConfirm}>{mine ? <Loader2 className="animate-spin" /> : <Check />}É este alvo, pôr na ficha</Button>}
         {canEdit && !p.guardado && <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={onDiscard}><Trash2 />Não é este alvo</Button>}
         <Button size="sm" variant="outline" onClick={onOpen}><ExternalLink />{p.falta.length ? "Baixar no tribunal" : "Conferir no tribunal"}</Button>
-        {canEdit && p.guardado && !p.resultado && <Button size="sm" variant="gold" onClick={onResult}><Gavel />Registrar o resultado</Button>}
+        {canEdit && p.guardado && p.desf.length > 0 && !p.resultado && <Button size="sm" variant="gold" onClick={onResult}><Gavel />Registrar o resultado</Button>}
         {upload}
       </div>
     </CardContent></Card>

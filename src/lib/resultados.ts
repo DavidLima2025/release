@@ -5,7 +5,7 @@ import { formatBR } from "./dates";
 export type Desfecho = "condenado" | "absolvido" | "rejeitada" | "punibilidade" | "arquivado" | "andamento";
 export type Definitivo = "sim" | "nao" | "nao_sei";
 // A regra que lê o texto é a mesma do servidor (que avisa quando sai decisão nova).
-export { desfechosEm, TIPO_NOME, type Indicio, type TipoDesfecho } from "../../supabase/functions/processos/desfecho";
+export { desfechosEm, TIPO_NOME, prisoesEm, PRISAO_NOME, type Indicio, type TipoDesfecho, type EventoPrisao, type TipoPrisao } from "../../supabase/functions/processos/desfecho";
 export type Resultado = {
   id: string; author_id: string; process_number: string; outcome: Desfecho; final: Definitivo; crime: string; penalty: string;
   decided_on: string | null; court: string; note: string; checked_by_name: string; checked_at: string;
