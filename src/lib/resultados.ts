@@ -6,7 +6,7 @@ export type Desfecho = "condenado" | "absolvido" | "rejeitada" | "punibilidade" 
 export type Definitivo = "sim" | "nao" | "nao_sei";
 // A regra que lê o texto é a mesma do servidor (que avisa quando sai decisão nova).
 export { desfechosEm, TIPO_NOME, prisoesEm, PRISAO_NOME, type Indicio, type TipoDesfecho, type EventoPrisao, type TipoPrisao } from "../../supabase/functions/processos/desfecho";
-export { resumirProcesso, type Resumo } from "../../supabase/functions/processos/resumo";
+export { avisoDeAcordao, avisoDeSentenca, decideAlgo, resumirProcesso, type Resumo } from "../../supabase/functions/processos/resumo";
 export type Resultado = {
   regime: string; prison: string; auto: boolean;
   id: string; author_id: string; process_number: string; outcome: Desfecho; final: Definitivo; crime: string; penalty: string;

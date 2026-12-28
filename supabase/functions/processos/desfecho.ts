@@ -46,10 +46,7 @@ function condenacao(nome: string, classe: string, texto: string): Indicio | null
       at = i; break;
     }
   }
-  if (at < 0) {
-    if (!/execucao penal|execucao da pena/.test(c)) return null;
-    at = 0; // execução penal: normalmente já há condenação
-  }
+  if (at < 0) return null;
   const janela = o.slice(at, at + 520);
   const crime = janela.match(/art(?:igo|\.)?s?\.?\s*\d{1,3}[^;]{0,110}?(?:c[óo]digo\s+penal|\bCP\b|lei\s*(?:n[ºo°.]*\s*)?\d[\d./]*\d)/i)?.[0] || "";
   const pena = janela.match(/\d{1,2}\s*(?:\([^)]{2,25}\)\s*)?(?:anos?|m[eê]s(?:es)?)\b[^;.]{0,130}?(?:reclus[ãa]o|deten[çc][ãa]o)/i)?.[0] || "";
