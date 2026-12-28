@@ -24,6 +24,11 @@ export function citaNome(nome: string, trecho: string) {
   const liga = "(?:\\s+(?:de|da|do|das|dos|e))*\\s+";
   return new RegExp(`\\b${p.join(liga)}\\b|\\b${p[0]}${liga}${p[1]}\\b|\\b${p[0]}${liga}${p[p.length - 1]}\\b`).test(trecho);
 }
+/** A frase cita alguém pelo nome (duas palavras ou mais com maiúscula, fora nomes de órgão e de lei)? */
+const ORGAO = /^(?:c[óo]digo|processo|penal|minist[ée]rio|p[úu]blico|justi[çc]a|comarca|belo|horizonte|estado|minas|gerais|vara|tribunal|ju[íi]z[ao]?|poder|pol[íi]cia|lei|defensoria|constitui[çc][ãa]o|federal|central|unidade|monitora\w*|pris[ãa]o|pris[õo]es|preventivas?|domiciliar|alvar[áa]s?|soltura|expe[çc]a\w*|mandado|diante|ante|exposto|liberdade|provis[óo]ria|medidas?|cautela\w*|custodia\w*|flagrante|por|se|salvo|outro|motivo|n[ãa]o|em|no|na|os|as|id|cpp|cp)$/i;
+export function citaPessoa(frase: string) {
+  return [...frase.matchAll(/\p{Lu}[\p{L}]+(?:\s+(?:(?:d[aeo]s?|D[AEO]S?|e|E)\s+)?\p{Lu}[\p{L}]+)+/gu)].some((m) => m[0].split(/\s+/).filter((w) => w.length > 2 && !/^d[aeo]s$/i.test(w) && !ORGAO.test(w)).length >= 2);
+}
 export type TipoDesfecho = "condenacao" | "absolvicao" | "rejeicao" | "punibilidade" | "arquivamento";
 export const TIPO_NOME: Record<TipoDesfecho, string> = { condenacao: "Condenação", absolvicao: "Absolvição", rejeicao: "Denúncia rejeitada", punibilidade: "Punibilidade extinta", arquivamento: "Inquérito arquivado" };
 export type Indicio = { tipo: TipoDesfecho; trecho: string; crime: string; pena: string; data: string; final: "sim" | "nao" | "nao_sei"; perto: boolean };
@@ -129,13 +134,13 @@ export function prisoesEm(nome: string, classe: string, orgao: string, texto: st
       // "INDEFIRO os pedidos e MANTENHO a custódia": o indefiro é do pedido da defesa; quem fala agora é o juiz.
       const manda = /^(?:indefiro|decreto|converto|mantenho|concedo|revogo|relaxo|substituo|imponho)/.test(m[0]);
       if (manda ? /\b(?:nao|deixo de)\s*$/.test(antes) : PEDIDO.test(antes.slice(-90))) continue;
-      if (tipo === "descumpriu" && (/\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
+      if (tipo === "descumpriu" && (/\bacolho (?:a|as) justificativas?\b|justificativas?[^.;]{0,60}\bacolhid/.test(t) || /\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
       const decide = DECIDE.test(m[0]); const noFim = disp >= 0 && at >= disp && at < disp + 3500;
       const d = t.slice(fim, fim + 60).split(/[.;]/)[0].match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
       const passado = PASSADO.test(antes);
-      // "INDEFIRO a revogação da prisão de FULANO. [...] em relação a BELTRANO": o nome tem de estar na mesma frase.
-      const frase = /^(?:mantenho|indefiro)/.test(m[0]) ? t.slice(fim, fim + 320).split(/[.;]\s/)[0].length : 320;
-      const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + frase));
+      // Vale quem a própria frase da ordem cita. Se ela cita só outra pessoa ("alvará em favor de BELTRANA. Quanto a FULANA…"), não é do alvo.
+      const de = Math.max(0, at - 200) + (t.slice(Math.max(0, at - 200), at).match(/^[\s\S]*[.;]\s/)?.[0].length || 0); const ate = fim + t.slice(fim, fim + 320).split(/[.;]\s/)[0].length;
+      const perto = citaNome(nome, t.slice(de, ate)) || (!citaPessoa(o.slice(de, ate)) && citaNome(nome, t.slice(Math.max(0, at - 200), fim + (/^(?:mantenho|indefiro)/.test(m[0]) ? ate - fim : 320))));
       const todos = /\bas prisoes\b[^.;]{0,60}$/.test(antes); // "as prisões em flagrante foram convertidas": de todos os réus
       if (varios && !perto && !todos) continue; // fala de outro réu
       let peso = 0;
