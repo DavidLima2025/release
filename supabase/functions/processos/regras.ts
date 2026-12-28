@@ -77,3 +77,19 @@ export function confere(alvo: Alvo, cpf: string | null, item: Item, texto: strin
   if (b) { const br = b[1].length === 4 ? `${b[3]}/${b[2]}/${b[1]}` : `${b[1]}/${b[2]}/${b[3]}`; if (texto.includes(br)) fortes.push("Data de nascimento confere"); }
   return fortes.length ? { match: "dados", notes: [...notes, ...fortes] } : { match: "nome", notes: [...notes, "Pode ser homônimo"] };
 }
+
+const CRIME = /penal|criminal|\bjuri\b|antitoxico|inquerito|flagrante|prisao|habeas|sentido estrito|infringentes e de nulidade|circunstanciado|insanidade|apreendidas|liberdade provisoria|persecu|noticia de crime|maria da penha|protetiva|infracional/;
+/** Classes que existem nos dois lados: quem decide é a vara, o texto ou as outras publicações do processo. */
+const NEUTRA = /^(recurso especial|recurso extraord|agravo em recurso|agravo de instrumento em recurso|procedimento comum$|processo especial de leis|medidas cautelares|excecao|tutela cautelar)/;
+export function areaDe(classe: string, orgao: string, texto: string): "crime" | "civel" | "neutra" {
+  const p = (x: string) => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const c = p(classe); const o = p(orgao);
+  if (!c || CRIME.test(c) || (/crimina|\bjuri\b|toxico|custodia/.test(o) && !/civel/.test(o)) || /\[criminal\]|medidas? protetivas?|maria da penha|ato infracional/.test(p(texto.slice(0, 3000)))) return "crime";
+  return NEUTRA.test(c) ? "neutra" : "civel";
+}
+/** Processos cíveis (cobrança, família, despejo, inventário...) não interessam: alguma publicação cível e nenhuma criminal. */
+export function processosCiveis(l: { numero: string; classe: string; orgao: string; texto: string }[]) {
+  const civel = new Set<string>(); const crime = new Set<string>();
+  for (const i of l) { const a = areaDe(i.classe, i.orgao, i.texto); if (a === "civel") civel.add(i.numero); else if (a === "crime") crime.add(i.numero); }
+  return new Set([...civel].filter((n) => !crime.has(n)));
+}

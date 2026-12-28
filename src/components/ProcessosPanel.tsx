@@ -279,7 +279,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
       {!res && canEdit && <Card><CardContent className="space-y-3 p-4">
         <div>
           <h2 className="font-bold">Buscar processos dos alvos</h2>
-          <p className="text-sm text-pm-muted">Procura pelo CPF e pelo nome completo no diário oficial da Justiça (CNJ). Com o CPF igual, o processo entra na ficha sozinho. Quando só o nome confere, você decide.</p>
+          <p className="text-sm text-pm-muted">Procura pelo CPF e pelo nome completo no diário oficial da Justiça (CNJ). Só processos criminais. Com o CPF igual, o processo entra na ficha sozinho. Quando só o nome confere, você decide.</p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-pm-muted" /><Input className="pl-9" aria-label="Filtrar por nome" placeholder="Nome, vulgo ou CPF" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -328,7 +328,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
       {res ? !comDesfecho.length && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">Nada encontrado até agora.</CardContent></Card> : !processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
-      <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
+      <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo cível não entra. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
     </div>
   );
 }
