@@ -106,7 +106,7 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
   const usados = new Set(lista.map((r) => r.process_number));
   const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
   async function apagar(r: Resultado) {
-    if (!window.confirm(`Apagar o resumo do processo ${r.process_number}?\n\nO PDF continua na lista de outros processos.`)) return;
+    if (!window.confirm(`Apagar o resumo do processo ${r.process_number}?\n\nO PDF continua na lista de processos.`)) return;
     const { error } = await supabase.from("court_outcomes").update({ hidden: true }).eq("id", r.id);
     if (error) { window.alert("Não foi possível apagar. Tente de novo."); return; }
     await data.addAudit("Resultado judicial", `Apagou o resultado do processo ${r.process_number} no card: ${author.name}.`); load();
@@ -133,7 +133,7 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
               {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
-            <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 outro PDF de processo" : `${outros.length} outros PDFs de processo`}</summary>
+            <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
             <ul className="mt-2 divide-y divide-pm-line">{outros.map((p) => <li key={p.id} className="flex items-center gap-2 py-1.5">
               <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 text-sm hover:underline"><FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" /><span className="min-w-0"><span className="block truncate">{numeroDe(p) || p.fileName}</span><span className="block truncate text-xs text-pm-muted">{(p.description || "").replace(/^Processo judicial:\s*/i, "")}</span></span></a>
               {canEdit && <button type="button" aria-label="Excluir PDF" title="Excluir" onClick={() => { if (window.confirm(`Excluir ${p.fileName} do card?`)) data.deleteAuthorReport(p); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}

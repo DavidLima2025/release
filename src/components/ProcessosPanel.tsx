@@ -5,7 +5,7 @@ import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "../lib/report/model";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
-import { desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
+import { avisoDeAcordao, avisoDeSentenca, decideAlgo, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
 import { LinhasResultado, ListaPrisoes, type PrisaoLida } from "./ResultadoJudicial";
 import { BAIXADA, SubirDecisoes, type Vinculo } from "./SubirDecisoes";
 import { Button } from "./ui/button";
@@ -41,6 +41,9 @@ async function todas<T>(monta: () => any): Promise<T[]> {
 }
 const achadosDe = () => supabase.from("court_findings").select(`${COLS},body`).order("id");
 const comLeitura = (l: Achado[]) => l.map((x) => ({ ...x, body: x.body || "", lido: lerAto(x.doc_type, x.body || "") }));
+/** Publicação não muda: decide uma vez só se ela interessa. */
+const uteis = new Map<string, boolean>();
+function util(nome: string, x: Achado) { const k = `${x.id}|${nome}`; let u = uteis.get(k); if (u === undefined) { u = decideAlgo(nome, x); uteis.set(k, u); } return u; }
 /** O que é certo: já na ficha, CPF igual ou dados iguais, e o que chegou de novo nesses mesmos processos. Poucas centenas. */
 async function lerCertos() {
   const [conf, novos] = await Promise.all([todas<Achado>(() => achadosDe().eq("status", "confirmado")), todas<Achado>(() => achadosDe().eq("status", "novo").in("match", ["cpf", "dados"]))]);
@@ -62,7 +65,7 @@ let memoria: Memoria | null = null;
 
 type Filtro = TipoDesfecho | TipoPrisao | "custodia" | "ler" | "";
 const DE: Record<TipoDesfecho, Desfecho> = { condenacao: "condenado", absolvicao: "absolvido", rejeicao: "rejeitada", punibilidade: "punibilidade", arquivamento: "arquivado" };
-type Tipo = "decisoes" | "falta" | "outros" | "";
+type Tipo = "decisoes" | "falta";
 /** Busca os alvos no Diário de Justiça Eletrônico Nacional. O servidor trabalha sozinho; aqui se escolhe quem buscar e se confere o que achou. */
 export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAuthor: (id: string) => void; modo: "processos" | "resultados"; data: AppData; notify: (text: string, tone?: any) => void }) {
   const canEdit = data.permissions.edit;
@@ -162,12 +165,14 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
       const items = novos.length ? novos : todos;
       const best = [...items].sort((x, y) => ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match))[0];
       const baixou = data.authorReports.some((r) => r.authorId === best.author_id && r.description.includes(BAIXADA) && r.description.includes(best.process_number));
-      const falta = baixou ? [] : items.filter((x) => x.lido.falta);
       const resultado = feitos.get(key);
+      // Só vale baixar o que muda a ficha: sentença ou recurso julgado, de quem é certamente o alvo.
+      const certo = novos.length < todos.length || best.match === "cpf";
+      const falta = baixou || !certo ? [] : todos.filter((x) => (avisoDeSentenca(x) && (!resultado || resultado.outcome === "andamento")) || (avisoDeAcordao(x) && resultado?.outcome === "condenado" && !/Recurso julgado/.test(resultado.note)));
       // Já está na ficha e não falta nada: some da lista de conferir.
       if (!res && !novos.length && !falta.length) continue;
-      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: best.match === "cpf" || novos.length < todos.length, todos, resumo: resultado || null, talvez: [], pris: [], ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
-        decisoes: items.filter((x) => ehDecisao(x.lido.ato)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
+      out.push({ key, authorId: best.author_id, name: nome.get(best.author_id)!, number: best.process_number, match: best.match, notes: [...best.match_notes], items, falta, guardado: !novos.length, mesmo: certo, todos, resumo: resultado || null, talvez: [], pris: [], ultima: todos.reduce((m, x) => ((x.published_on || "") > m ? x.published_on! : m), ""), resultado,
+        decisoes: items.filter((x) => util(nome.get(x.author_id)!, x)).sort((x, y) => ATO_ORDEM.indexOf(x.lido.ato) - ATO_ORDEM.indexOf(y.lido.ato) || (y.published_on || "").localeCompare(x.published_on || "")),
         sinais: [...new Set(items.flatMap((x) => x.lido.sinais))] });
     }
     return out.sort((x, y) => Number(x.guardado) - Number(y.guardado) || ORDEM.indexOf(x.match) - ORDEM.indexOf(y.match) || x.name.localeCompare(y.name, "pt-BR") || (y.items[0].published_on || "").localeCompare(x.items[0].published_on || ""));
@@ -186,7 +191,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
     }
     return { ...p, resumo: p.resultado || l.rz, talvez: p.resultado && p.resultado.outcome !== "andamento" ? [] : l.tipos, pris: l.pris };
   };
-  const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : p.guardado ? false : t === "decisoes" ? p.decisoes.length > 0 : t === "outros" ? !p.decisoes.length : true);
+  const doTipo = (p: Processo, t: Tipo) => (t === "falta" ? p.falta.length > 0 : !p.guardado && (p.decisoes.length > 0 || p.match === "dados"));
   const doDesfecho = (p: Processo, d: Filtro) => (!d || (d === "ler" ? p.talvez.length > 0 : d === "custodia" ? p.pris.some((e) => e.custodia) : d in PRISAO_NOME ? p.pris.some((e) => e.tipo === d) : p.resumo?.outcome === DE[d as TipoDesfecho]));
   // Aba de resultados: só quem é certamente o alvo (já na ficha ou CPF igual), o mais recente primeiro.
   const comDesfecho = useMemo(() => (res ? processos.filter((p) => p.guardado || p.mesmo).map(leia).filter((p) => p.resumo || p.talvez.length || p.pris.length).sort((x, y) => y.ultima.localeCompare(x.ultima)) : []), [res, processos]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -213,11 +218,11 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
       logo: (await loadImage("/logo-si.png", true)) as ReportImage | undefined, target: author.name, number: p.number, tribunal: f.tribunal, className: frase(f.class_name), organ: f.organ, check: p.notes,
       parties: [...new Set(p.items.flatMap((i) => i.parties.map((x) => x.nome)).filter(Boolean))].slice(0, 20),
       signals: p.sinais,
-      publications: [...p.decisoes, ...avisos].map((i) => ({ date: dia(i.published_on), type: i.lido.ato === "aviso" ? frase(i.doc_type) : ATO_NOME[i.lido.ato], decision: ehDecisao(i.lido.ato), missing: i.lido.falta, organ: i.organ, body: i.body, link: i.link || "" })),
+      publications: (p.decisoes.length ? p.decisoes : avisos).map((i) => ({ date: dia(i.published_on), type: i.lido.ato === "aviso" ? frase(i.doc_type) : ATO_NOME[i.lido.ato], decision: ehDecisao(i.lido.ato), missing: i.lido.falta, organ: i.organ, body: i.body, link: i.link || "" })),
       generatedBy: data.currentUser?.warName || data.currentUser?.name || "", generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
     });
     const file = new File([bytes as BlobPart], `Processo ${p.number}.pdf`, { type: "application/pdf" });
-    const ok = await data.uploadAuthorFile(author, file, "report", { silent: true, noAudit: true, description: `Processo judicial: ${frase(f.class_name)}, ${f.tribunal}, ${p.items.length} publicação(ões)` });
+    const ok = await data.uploadAuthorFile(author, file, "report", { silent: true, noAudit: true, description: `Processo judicial: ${frase(f.class_name)}, ${f.tribunal}, ${p.decisoes.length ? `${p.decisoes.length} decisão(ões)` : "sem decisão publicada"}` });
     if (!ok) return false;
     const { error: e2 } = await supabase.rpc("courts_decide", { p_ids: p.items.map((i) => i.id), p_confirm: true });
     if (e2) return false;
@@ -304,7 +309,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
       {!res && lista.length > 0 && <p className="text-xs text-pm-muted">{prontos} consultado(s){semDados ? `, ${semDados} sem CPF nem nome completo` : ""}{erros ? `, ${erros} com falha` : ""}. {paraConferir.length} processo(s) para conferir.</p>}
       {!res && canEdit && lista.length > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Baixou decisões no site do tribunal?</p><p className="text-sm text-pm-muted">Envie todos os PDFs de uma vez. O site lê o número do processo e indica a ficha certa.</p></div><SubirDecisoes data={data} notify={notify} vinculos={vinculos} /></CardContent></Card>}
 
-      {!res && !homonimos && nHomonimos > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Possíveis homônimos</p><p className="text-sm text-pm-muted">{nHomonimos.toLocaleString("pt-BR")} publicações em que só o nome confere. A maioria é de outra pessoa.</p></div><Button variant="outline" disabled={Boolean(busy)} onClick={verHomonimos}>{busy === "homonimos" && <Loader2 className="animate-spin" />}{busy === "homonimos" ? "Carregando…" : "Ver a lista"}</Button></CardContent></Card>}
+      {!res && !homonimos && nHomonimos > 0 && <Card><CardContent className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1 basis-60"><p className="font-bold">Possíveis homônimos</p><p className="text-sm text-pm-muted">{nHomonimos.toLocaleString("pt-BR")} decisões em que só o nome confere. Podem ser de outra pessoa.</p></div><Button variant="outline" disabled={Boolean(busy)} onClick={verHomonimos}>{busy === "homonimos" && <Loader2 className="animate-spin" />}{busy === "homonimos" ? "Carregando…" : "Ver a lista"}</Button></CardContent></Card>}
 
       {(res ? comDesfecho.length : processos.length) > 0 && <>
         {res && <div role="group" aria-label="Resultado" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
@@ -313,7 +318,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
           ))}
         </div>}
         {!res && <div role="group" aria-label="Tipo de publicação" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-          {([["decisoes", "Decisões e sentenças"], ["falta", "Falta baixar"], ["outros", "Despachos e avisos"], ["", "Todos"]] as [Tipo, string][]).map(([k, l]) => (
+          {([["decisoes", "Decisões e sentenças"], ["falta", "Falta baixar"]] as [Tipo, string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={tipo === k} onClick={() => { setTipo(k); setFiltro(""); setLimite(30); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${tipo === k ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white text-pm-ink"}`}>{l} <span className="opacity-70">{processos.filter((p) => doTipo(p, k)).length}</span></button>
           ))}
         </div>}
@@ -328,15 +333,13 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
         {vistos.length > limite && <div className="flex justify-center"><Button variant="outline" onClick={() => setLimite((n) => n + 30)}>Mostrar mais ({vistos.length - limite})</Button></div>}
       </>}
       {res ? !comDesfecho.length && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">Nada encontrado até agora.</CardContent></Card> : !processos.length && !naFila && <Card><CardContent className="p-6 text-center text-sm text-pm-muted">{prontos ? "Nenhum processo esperando conferência." : "Nenhuma busca feita ainda. Escolha os alvos acima e toque em Buscar."}</CardContent></Card>}
-      <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo cível não entra. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
+      <p className="border-t border-pm-line pt-3 text-[11px] text-pm-muted">O diário traz só o que foi publicado; no TJMG, a cobertura é melhor de 2025 em diante. Processo cível, trâmite e aviso sem decisão não entram. Processo em segredo de justiça não aparece. CPF de outra pessoa é descartado. O que não for conferido em 90 dias sai da lista.</p>
     </div>
   );
 }
 
 function Linha({ p, onName, total, busy, canEdit, onConfirm, onDiscard, onOpen, upload }: { p: Processo; onName: () => void; total: number | null; busy: string; canEdit: boolean; onConfirm: () => void; onDiscard: () => void; onOpen: () => void; upload: ReactNode }) {
-  const [open, setOpen] = useState(false);
   const f = p.items[0]; const mine = busy === p.key;
-  const outros = p.items.filter((i) => !p.decisoes.includes(i));
   return (
     <Card><CardContent className="space-y-3 p-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
@@ -353,14 +356,7 @@ function Linha({ p, onName, total, busy, canEdit, onConfirm, onDiscard, onOpen, 
       {!p.guardado && p.pris.length > 0 && <ListaPrisoes eventos={p.pris} />}
       {!p.resumo && !p.talvez.length && p.sinais.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-gold bg-pm-gold-light/40 p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>O texto cita {p.sinais.join(", ")}.</b> Leia para saber o que foi decidido e sobre quem.</span></p>}
       {p.decisoes.map((i) => <Decisao key={i.id} i={i} />)}
-      {outros.length > 0 && <>
-        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="pm-tap inline-flex items-center gap-1 text-sm font-bold underline-offset-2 hover:underline"><ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />{outros.length === 1 ? "Ver 1 despacho ou aviso" : `Ver ${outros.length} despachos e avisos`}</button>
-        {open && <div className="space-y-2">{outros.map((i) => (
-          <div key={i.id} className="rounded-sm border border-pm-line bg-pm-sand/40 p-3">
-            <p className="text-sm font-bold">{dia(i.published_on)} {i.lido.ato === "despacho" ? "Despacho" : frase(i.doc_type)}</p>
-            <Texto i={i} />
-          </div>))}</div>}
-      </>}
+      {p.falta.length > 0 && <p className="flex gap-2 rounded-sm border border-pm-line p-2.5 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-pm-gold-dark" /><span>{avisoDeSentenca(p.falta[0]) ? `Saiu sentença (aviso de ${dia(p.falta[0].published_on)})` : `O tribunal julgou um recurso (aviso de ${dia(p.falta[0].published_on)})`}, mas o texto só está no site do tribunal. Baixe e envie aqui.</span></p>}
       <div className="flex flex-wrap gap-2">
         {canEdit && !p.guardado && <Button size="sm" variant="gold" disabled={Boolean(busy)} onClick={onConfirm}>{mine ? <Loader2 className="animate-spin" /> : <Check />}É este alvo, pôr na ficha</Button>}
         {canEdit && !p.guardado && <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={onDiscard}><Trash2 />Não é este alvo</Button>}
@@ -376,7 +372,7 @@ function Decisao({ i }: { i: Achado }) {
   return (
     <div className="overflow-hidden rounded-sm border border-pm-black">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-pm-black px-3 py-2 text-white">
-        <Gavel className="h-4 w-4 shrink-0 text-pm-gold-light" /><b className="text-base">{ATO_NOME[i.lido.ato]}</b><span className="text-sm text-white/80">{dia(i.published_on)}</span>
+        <Gavel className="h-4 w-4 shrink-0 text-pm-gold-light" /><b className="text-base">{i.lido.ato === "aviso" || i.lido.ato === "despacho" ? "Publicação" : ATO_NOME[i.lido.ato]}</b><span className="text-sm text-white/80">{dia(i.published_on)}</span>
         {i.lido.falta && <span className="ml-auto rounded-sm bg-pm-gold-light px-2 py-0.5 text-xs font-bold text-pm-black">Só o aviso</span>}
       </div>
       <div className="space-y-2 bg-white p-3">

@@ -2,7 +2,7 @@
 // Só o agendador do banco chama (segredo no cofre). Respeita o limite de consultas do CNJ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { desfechosEm, PRISAO_NOME, prisoesEm, TIPO_NOME } from "./desfecho.ts";
-import { resumirProcesso } from "./resumo.ts";
+import { decideAlgo, resumirProcesso } from "./resumo.ts";
 import { type Alvo, confere, cpfDoAlvo, formataCpf, nomePesquisavel, processosCiveis, textoPuro } from "./regras.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -50,15 +50,22 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
       class_name: i.nomeClasse, doc_type: i.tipoDocumento || i.tipoComunicacao, published_on: String(i.data_disponibilizacao || "").slice(0, 10) || null,
       status: fora ? "descartado" : "novo", parties: fora ? [] : (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: fora ? "" : texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
   }
+  // Só o nome confere: trâmite, vista, pauta e aviso "de caráter informativo" não entram. No processo que é certamente dele, tudo é lido para o resumo.
+  let guardar = rows;
+  if (rows.some((r) => r.match === "nome")) {
+    const { data: conf } = await admin.from("court_findings").select("process_number").eq("author_id", a.id).eq("status", "confirmado");
+    const dele = new Set([...(conf || []).map((x: any) => x.process_number), ...rows.filter((r) => r.match === "cpf" || r.match === "dados").map((r) => r.process_number)]);
+    guardar = rows.filter((r) => r.match !== "nome" || dele.has(r.process_number) || decideAlgo(a.name, r));
+  }
   const novos = new Set<string>();
-  for (let i = 0; i < rows.length; i += 50) {
-    const { data, error } = await admin.from("court_findings").upsert(rows.slice(i, i + 50), { onConflict: "author_id,source_id", ignoreDuplicates: true }).select("source_id");
+  for (let i = 0; i < guardar.length; i += 50) {
+    const { data, error } = await admin.from("court_findings").upsert(guardar.slice(i, i + 50), { onConflict: "author_id,source_id", ignoreDuplicates: true }).select("source_id");
     if (error) throw new Error(error.message);
     (data || []).forEach((x: any) => novos.add(x.source_id));
   }
-  await avisa(a, rows.filter((r) => novos.has(r.source_id) && r.status === "novo")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
+  await avisa(a, guardar.filter((r) => novos.has(r.source_id) && r.status === "novo")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
   // Busca parcial (só os últimos dias) não troca os totais da busca completa.
-  return { status: "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: rows.length }) };
+  return { status: "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: guardar.length }) };
 }
 
 /** Avisa só decisão recente e de quem é certamente o alvo: CPF ou dados iguais, ou processo que já está na ficha. */
@@ -83,11 +90,29 @@ async function avisa(a: { id: string; name: string }, rows: any[]) {
   }
 }
 
+/** Reaplica a regra ao que já estava guardado: apaga o que só o nome confere e não decide nada. */
+async function limpar() {
+  const { data: certos } = await admin.from("court_findings").select("author_id,process_number").or("status.eq.confirmado,match.in.(cpf,dados)").neq("status", "descartado").limit(1000);
+  const dele = new Set((certos || []).map((x: any) => `${x.author_id}|${x.process_number}`));
+  let ultimo = "00000000-0000-0000-0000-000000000000"; let vistos = 0; let apagados = 0;
+  for (;;) {
+    const { data, error } = await admin.from("court_findings").select("id,author_id,process_number,class_name,organ,doc_type,published_on,parties,body,crime_authors(name)").eq("status", "novo").eq("match", "nome").gt("id", ultimo).order("id").limit(300);
+    if (error) return { ok: false, vistos, apagados, erro: error.message };
+    if (!data?.length) return { ok: true, vistos, apagados };
+    ultimo = data[data.length - 1].id; vistos += data.length;
+    const fora = data.filter((x: any) => !dele.has(`${x.author_id}|${x.process_number}`) && !decideAlgo(x.crime_authors?.name || "", x)).map((x: any) => x.id);
+    for (let i = 0; i < fora.length; i += 100) { const { error: e } = await admin.from("court_findings").delete().in("id", fora.slice(i, i + 100)); if (e) return { ok: false, vistos, apagados, erro: e.message }; }
+    apagados += fora.length;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
   const { data: ok } = await admin.rpc("notificar_segredo_ok", { p: req.headers.get("x-notificar-segredo") || "" });
   if (!ok) return json({ error: "Não autorizado." }, 401);
   const inicio = Date.now(); let feitos = 0;
+  const corpo = await req.json().catch(() => ({}));
+  if (corpo?.action === "limpar") return json(await limpar());
   // Primeiro os processos já na ficha com publicação nova: só leitura de texto, sem consulta ao CNJ.
   let lidos = 0;
   while (Date.now() - inicio < 20_000) {

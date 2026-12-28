@@ -1,8 +1,9 @@
 // Resume cada processo que está na ficha: condenado ou absolvido, crime, pena, regime e situação da prisão.
 // Só preenche o que o texto diz sobre ESTE alvo; na dúvida, deixa em branco.
-import { citaNome, preparar, prisoesEm, type EventoPrisao } from "./desfecho.ts";
+import { lerAto } from "./atos.ts";
+import { citaNome, desfechosEm, preparar, prisoesEm, type EventoPrisao } from "./desfecho.ts";
 
-export type Publicacao = { class_name?: string | null; organ?: string | null; published_on?: string | null; body: string; parties?: { nome?: string; polo?: string }[] | null };
+export type Publicacao = { class_name?: string | null; organ?: string | null; doc_type?: string | null; published_on?: string | null; body: string; parties?: { nome?: string; polo?: string }[] | null };
 export type ResultadoLido = "condenado" | "absolvido" | "rejeitada" | "punibilidade" | "arquivado" | "andamento";
 export type Resumo = { outcome: ResultadoLido; crime: string; penalty: string; regime: string; prison: string; final: "sim" | "nao_sei"; decided_on: string | null; court: string; note: string };
 
@@ -195,6 +196,29 @@ export function resumirProcesso(nome: string, publicacoes: Publicacao[]): Resumo
   }
   const prison = prisao(nome, pubs, s);
   if (!s && !prison) return null;
+  // O diário avisa que o recurso foi julgado, mas não diz o resultado: a pena pode ter mudado.
+  const depois = s ? pubs.map((p) => ({ p, d: dispositivoDe(p.body) })).filter((x) => x.d && x.d.em > (s!.data || s!.em)).pop()?.d : null;
+  const recurso = !depois && (s?.outcome === "condenado" || s?.outcome === "absolvido") ? pubs.filter((p) => (p.published_on || "") > (s!.data || s!.em) && avisoDeAcordao(p)).pop() : undefined;
   return { outcome: s?.outcome || "andamento", crime: s?.crime || "", penalty: s?.penalty || "", regime: s?.regime || "", prison, final, decided_on: s?.data || null, court: court || pubs[pubs.length - 1]?.organ || "",
-    note: s?.outcome === "condenado" ? (penas.size > 1 ? `As publicações trazem penas diferentes: ${[...penas].join("; ")}. Confira no PDF.` : s.penalty ? "" : s.note || "") : "" };
+    note: depois ? `Recurso julgado em ${br(depois.em)}: ${depois.texto}. ${depois.manteve ? "A sentença foi mantida." : "A sentença pode ter mudado; confira no tribunal."}` : recurso ? `O tribunal julgou um recurso (aviso de ${br(recurso.published_on!)}), mas o diário não diz o resultado. Confira no tribunal.` : s?.outcome === "condenado" ? (penas.size > 1 ? `As publicações trazem penas diferentes: ${[...penas].join("; ")}. Confira no PDF.` : s.penalty ? "" : s.note || "") : "" };
+}
+
+/** 'Publicado o dispositivo do acórdão em 05/10/2022 : "NEGARAM PROVIMENTO"': o resultado do recurso em uma frase. */
+export function dispositivoDe(texto: string) {
+  const m = (texto || "").match(/dispositivo do ac[óo]rd[ãa]o em (\d{2})\/(\d{2})\/(\d{4})\s*:\s*["“']+([^"”]{4,400})/i); if (!m) return null;
+  const t = m[4].replace(/\s+/g, " ").replace(/[.\s]+$/, "").toLowerCase(); const p = plano(t);
+  return { em: `${m[3]}-${m[2]}-${m[1]}`, texto: t, manteve: /neg(?:aram|ou|ado)[^.]{0,30}provimento|nao provido|desprov/.test(p) && !/\bder(?:am|ou)\b|\bdeu\b|parcial|\bprovido em parte|reduz|absolv|decot|de oficio|alter/.test(p) };
+}
+/** Aviso de que uma apelação foi julgada, sem dizer como. Habeas corpus não muda a sentença. */
+export const avisoDeAcordao = (p: Publicacao) => { const l = lerAto(p.doc_type || "", p.body); return l.falta && (l.ato === "acordao" || /remessa para ciencia do acordao/.test(plano(p.body))) && /apelacao|embargos infringentes/.test(plano(p.class_name || "")); };
+/** Aviso de que saiu sentença, com o texto só no tribunal. */
+export const avisoDeSentenca = (p: Publicacao) => { const l = lerAto(p.doc_type || "", p.body); return l.falta && l.ato === "sentenca"; };
+const RELEVANTE = /denuncia|28-a|nulidade|liberdade|\bpris(?:ao|oes)\b|\bpres[oa]\b|regime|protetiva|busca e apreensao|sigilo|punibilidade|persecucao|monitora|\bpenas?\b|soltura|custodia|absolv|conden|pronunci/;
+/** A publicação decide algo que interessa? Trâmite, vista, pauta, remessa e "caráter informativo" não. */
+export function decideAlgo(nome: string, p: Publicacao): boolean {
+  const l = lerAto(p.doc_type || "", p.body);
+  if (dispositivoDe(p.body)) return true;
+  if (!l.falta && (l.ato === "sentenca" || l.ato === "acordao")) return true;
+  if (!l.falta && l.ato === "decisao" && RELEVANTE.test(plano(l.trecho))) return true;
+  return resumirProcesso(nome, [p]) !== null || desfechosEm(nome, p.class_name || "", p.body).length > 0; // na dúvida, a pessoa lê
 }
