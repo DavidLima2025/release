@@ -2,7 +2,7 @@ import { supabase } from "../supabase";
 
 /** Processo trazido da consulta pública do PJe. */
 export type ProcessoPje = { number: string; area: string; class: string; subject: string; parties: string; move: string; moveOn: string };
-export type Caso = { id: string; author_id: string; process_number: string; class_name: string; subject: string; parties: string; last_move: string; last_move_on: string | null; by_cpf: boolean; seen_at: string };
+export type Caso = { id: string; author_id: string; process_number: string; class_name: string; subject: string; parties: string; last_move: string; last_move_on: string | null; by_cpf: boolean; seen_at: string; shared_from: string | null };
 const NUM = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/g;
 const limpo = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -40,15 +40,25 @@ export function lerListaPje(texto: string): ProcessoPje[] {
 export const ehCriminal = (p: ProcessoPje) => (p.area ? /crim|jespcrim|juri|infrac|execu.{0,12}pen/i.test(p.area.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) || /penal|criminal|inqu[ée]rito|flagrante|antit[óo]x|protetiva/i.test(p.class) : !/c[íi]vel|alimentos|fam[íi]lia|invent[áa]rio|monit[óo]ria|despejo|t[íi]tulo extrajudicial/i.test(p.class));
 
 export async function lerCasos(authorId: string): Promise<Caso[]> {
-  const { data, error } = await supabase.from("court_cases").select("id,author_id,process_number,class_name,subject,parties,last_move,last_move_on,by_cpf,seen_at").eq("author_id", authorId).order("last_move_on", { ascending: false, nullsFirst: false });
+  const { data, error } = await supabase.from("court_cases").select("id,author_id,process_number,class_name,subject,parties,last_move,last_move_on,by_cpf,seen_at,shared_from").eq("author_id", authorId).order("last_move_on", { ascending: false, nullsFirst: false });
   if (error) throw error;
   return (data || []) as Caso[];
 }
 
-/** Processos deste alvo que já saíram no diário: esses o robô acompanha. null: sem acesso à aba Osint. */
-export async function lerNoDiario(authorId: string): Promise<Set<string> | null> {
-  const { data, error } = await supabase.from("court_findings").select("process_number").eq("author_id", authorId).eq("status", "confirmado").not("source_id", "like", "pje-%");
-  return error ? null : new Set((data || []).map((x: any) => x.process_number as string));
+export type Origem = { diario: Set<string>; juntos: Map<string, { de: string; cpf: boolean }> };
+/** Quais processos já saíram no diário (esses o robô acompanha) e quais vieram da ficha de outro réu. null: sem acesso à aba Osint. */
+export async function lerOrigem(authorId: string): Promise<Origem | null> {
+  const { data, error } = await supabase.from("court_findings").select("process_number,source_id,match,match_notes").eq("author_id", authorId).eq("status", "confirmado");
+  if (error) return null;
+  const diario = new Set<string>(); const juntos: Origem["juntos"] = new Map(); const certos = new Set<string>();
+  for (const x of (data || []) as any[]) {
+    if (!String(x.source_id || "").startsWith("pje-")) diario.add(x.process_number);
+    const de = ((x.match_notes || []) as string[]).find((n) => n.startsWith("Mesmo processo de "));
+    if (x.match === "cpf" || x.match === "dados") certos.add(x.process_number);
+    if (de) juntos.set(x.process_number, { de: de.slice(18), cpf: false });
+  }
+  for (const [n, j] of juntos) j.cpf = certos.has(n);
+  return { diario, juntos };
 }
 export const DIAS_PJE = 30;
 export const encerrado = (c: Pick<Caso, "last_move">) => /arquivado definitivamente/i.test(c.last_move);
