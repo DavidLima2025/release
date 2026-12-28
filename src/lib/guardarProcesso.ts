@@ -2,7 +2,7 @@ import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "./report/model";
 import { ATO_NOME, ATO_ORDEM, CNJ, ehDecisao, lerAto, type Leitura } from "./atos";
-import { DESFECHOS, decideAlgo, resumirProcesso, titulo } from "./resultados";
+import { DESFECHOS, decideAlgo, resumirDecisao, resumirProcesso, titulo } from "./resultados";
 
 export type Publicado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: "cpf" | "dados" | "nome" | "diverge"; match_notes: string[]; body: string; lido: Leitura };
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,body";
@@ -84,12 +84,17 @@ export async function preencherPeloPdf(author: { id: string; name: string }, num
 }
 export const descricaoBaixada = (ato: Leitura["ato"], numero: string) => `Processo judicial: ${ato === "aviso" ? "Documento" : ATO_NOME[ato]} baixada do tribunal${numero ? `, ${numero}` : ""}`;
 
-export type DocFicha = { id: string; process_number: string; doc_type: string; published_on: string | null };
-/** Documentos do PJe deste alvo, sem o texto. */
-export async function lerDocs(authorId: string): Promise<DocFicha[]> {
-  const { data, error } = await supabase.from("court_findings").select("id,process_number,doc_type,published_on").eq("author_id", authorId).eq("status", "confirmado").like("source_id", "pje-%").neq("doc_type", "Movimentação").order("published_on", { ascending: false });
+export type DocFicha = { id: string; process_number: string; doc_type: string; published_on: string | null; organ: string; class_name: string; resumo: string };
+const lidas = new Map<string, string>(); // a decisão não muda: lê uma vez só
+/** Documentos do PJe deste alvo, cada um com o que o juiz decidiu em uma linha. */
+export async function lerDocs(authorId: string, nome: string): Promise<DocFicha[]> {
+  const { data, error } = await supabase.from("court_findings").select("id,process_number,doc_type,published_on,organ,class_name,parties,body").eq("author_id", authorId).eq("status", "confirmado").like("source_id", "pje-%").neq("doc_type", "Movimentação").order("published_on", { ascending: false });
   if (error) return []; // sem a aba Osint não vê as decisões
-  return (data || []) as DocFicha[];
+  return ((data || []) as any[]).map(({ body, parties, ...d }) => {
+    let resumo = lidas.get(`${d.id}|${nome}`);
+    if (resumo === undefined) { try { resumo = resumirDecisao(nome, { ...d, body: body || "", parties }); } catch (e) { console.error(e); resumo = ""; } lidas.set(`${d.id}|${nome}`, resumo); }
+    return { ...d, resumo };
+  });
 }
 /** Monta o PDF de uma decisão na hora, a partir do texto guardado. */
 export async function pdfDoDocumento(data: AppData, alvo: string, id: string): Promise<Blob> {

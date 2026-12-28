@@ -94,7 +94,7 @@ export type TipoPrisao = "preventiva" | "solto" | "tornozeleira" | "retirada" | 
 export const PRISAO_NOME: Record<TipoPrisao, string> = { preventiva: "Prisão preventiva", solto: "Soltura", tornozeleira: "Tornozeleira eletrônica", retirada: "Fim da tornozeleira", domiciliar: "Prisão domiciliar", descumpriu: "Descumprimento de medida" };
 export type EventoPrisao = { tipo: TipoPrisao; trecho: string; data: string; custodia: boolean; perto: boolean; historico: boolean };
 const PRISOES: [TipoPrisao, RegExp][] = [
-  ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o(?! de)|ou|ada|ando)\b[^.;]{0,30}\b(?:prisao preventiva|prisoes preventivas)|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|prisoes|custodia|preventivas?)\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
+  ["preventiva", /\bconver(?:to|teu|tida|tidas|tendo)\b[^.;]{0,70}\bpreventivas?\b|\bdecret(?:o(?! de)|ou|ada|ando)\b[^.;]{0,30}\b(?:prisao preventiva|prisoes preventivas)|\bmant(?:enho|eve|ida)\b[^.;]{0,30}\b(?:prisao|prisoes|custodias?|preventivas?|segregac(?:ao|oes)|cautelar(?:es)? (?:pessoal|extrema))\b|\bprisao preventiva (?:foi |anteriormente )?decretada\b/g],
   ["solto", /\bconced(?:o|eu|ida|endo)\b[^.;]{0,30}\bliberdade provisoria|\bexp(?:eca|eco|edid|ediu|edi-se)[^.;]{0,120}\balvara(?:s|\(s\))? de soltura|\balvara de soltura (?:ja |clausulado |devidamente )?(?:foi|expedido|cumprido)|\brevog(?:o|ou|ada|ando)\b[^.;]{0,25}\b(?:prisao|custodia)\b|\brelax(?:o|ou|ada|ando)\b[^.;]{0,20}\b(?:prisao|flagrante)\b|\b(?:posto|colocad[oa]) em liberdade\b/g],
   ["retirada", /\b(?:expirad\w+|revog(?:o|ou|ada)|retirada|dispens(?:o|ou|ada)|cessad\w+)\b[^.;]{0,60}(?:monitora(?:cao|mento) eletronic|tornozeleira)/g],
   ["descumpriu", /\bdescumpr\w+[^.;]{0,70}(?:monitora(?:cao|mento)|tornozeleira|medidas? cautelar|medida protetiva)|\bincidentes? informad\w+[^.;]{0,80}monitoramento/g],
@@ -126,13 +126,16 @@ export function prisoesEm(nome: string, classe: string, orgao: string, texto: st
     let melhor: { ev: EventoPrisao; peso: number } | null = null;
     for (const m of t.matchAll(re)) {
       const at = m.index!; const fim = at + m[0].length; const antes = t.slice(Math.max(0, at - 280), at);
-      if (PEDIDO.test(antes.slice(-90))) continue;
+      // "INDEFIRO os pedidos e MANTENHO a custódia": o indefiro é do pedido da defesa; quem fala agora é o juiz.
+      const manda = /^(?:converto|mantenho|concedo|revogo|relaxo|substituo|imponho)/.test(m[0]);
+      if (manda ? /\b(?:nao|deixo de)\s*$/.test(antes) : PEDIDO.test(antes.slice(-90))) continue;
       if (tipo === "descumpriu" && (/\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
       const decide = DECIDE.test(m[0]); const noFim = disp >= 0 && at >= disp && at < disp + 3500;
       const d = t.slice(fim, fim + 60).split(/[.;]/)[0].match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
       const passado = PASSADO.test(antes);
       const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + 320));
-      if (varios && !perto) continue; // fala de outro réu
+      const todos = /\bas prisoes\b[^.;]{0,60}$/.test(antes); // "as prisões em flagrante foram convertidas": de todos os réus
+      if (varios && !perto && !todos) continue; // fala de outro réu
       let peso = 0;
       if (!passado && (noFim || decide)) peso = noFim && decide ? 3 : 2;
       else if (!passado && t.length < 3000 && tipo !== "preventiva" && tipo !== "solto") peso = 2; // aviso curto, sem parte final marcada
