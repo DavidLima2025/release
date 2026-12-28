@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Check, ChevronDown, ExternalLink, Gavel, Loader2, Search, ShieldAlert, Square, Trash2, TriangleAlert } from "lucide-react";
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
-import type { ReportImage } from "../lib/report/model";
+import { frase, guardarProcesso } from "../lib/guardarProcesso";
 import { matchesText } from "../lib/domain";
 import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "../lib/atos";
 import { avisoDeAcordao, avisoDeSentenca, decideAlgo, desfechosEm, lerResultados, PRISAO_NOME, prisoesEm, resumirProcesso, TIPO_NOME, type Desfecho, type Resumo, type TipoPrisao, type Resultado, type TipoDesfecho } from "../lib/resultados";
@@ -25,8 +25,6 @@ const SELO: Record<Match, [string, string]> = {
   nome: ["Só o nome confere", "border border-pm-line bg-white text-pm-ink"], diverge: ["CPF de outra pessoa", "bg-status-late text-white"],
 };
 const dia = (d: string | null) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "sem data");
-/** O diário manda classes em caixa alta com acento quebrado ("INQUéRITO"). */
-const frase = (s: string) => { const t = (s || "").toLocaleLowerCase("pt-BR"); return t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1); };
 const palavras = (n: string) => n.split(/\s+/).filter((w) => w.length > 1 && !/^(de|da|do|das|dos|e)$/i.test(w)).length;
 
 /** Lê uma tabela inteira, mil linhas por vez. */
@@ -209,23 +207,7 @@ export function ProcessosPanel({ data, notify, modo, onOpenAuthor }: { onOpenAut
 
   /** Gera o PDF, anexa na ficha e só então marca como confirmado. */
   async function guarda(p: Processo): Promise<boolean> {
-    const author = data.authors.find((a) => a.id === p.authorId);
-    if (!author) return false;
-    const [{ renderProcesso }, { loadImage }] = await Promise.all([import("../lib/report/processo"), import("../hooks/useInvestigations")]);
-    const avisos = p.items.filter((x) => !p.decisoes.includes(x));
-    const f = p.items[0];
-    const bytes = await renderProcesso({
-      logo: (await loadImage("/logo-si.png", true)) as ReportImage | undefined, target: author.name, number: p.number, tribunal: f.tribunal, className: frase(f.class_name), organ: f.organ, check: p.notes,
-      parties: [...new Set(p.items.flatMap((i) => i.parties.map((x) => x.nome)).filter(Boolean))].slice(0, 20),
-      signals: p.sinais,
-      publications: (p.decisoes.length ? p.decisoes : avisos).map((i) => ({ date: dia(i.published_on), type: i.lido.ato === "aviso" ? frase(i.doc_type) : ATO_NOME[i.lido.ato], decision: ehDecisao(i.lido.ato), missing: i.lido.falta, organ: i.organ, body: i.body, link: i.link || "" })),
-      generatedBy: data.currentUser?.warName || data.currentUser?.name || "", generatedAt: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
-    });
-    const file = new File([bytes as BlobPart], `Processo ${p.number}.pdf`, { type: "application/pdf" });
-    const ok = await data.uploadAuthorFile(author, file, "report", { silent: true, noAudit: true, description: `Processo judicial: ${frase(f.class_name)}, ${f.tribunal}, ${p.decisoes.length ? `${p.decisoes.length} decisão(ões)` : "sem decisão publicada"}` });
-    if (!ok) return false;
-    const { error: e2 } = await supabase.rpc("courts_decide", { p_ids: p.items.map((i) => i.id), p_confirm: true });
-    if (e2) return false;
+    if (!(await guardarProcesso(data, p.authorId, p.items))) return false;
     const ids = new Set(p.items.map((i) => i.id));
     muda((l) => l.map((x) => (ids.has(x.id) ? { ...x, status: "confirmado" as const } : x)));
     return true;

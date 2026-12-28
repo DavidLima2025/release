@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { Edit3, FileText, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Edit3, ExternalLink, FileText, RefreshCw, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
-import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
+import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
+import type { Author } from "../lib/domain";
+import { guardarNovosDoAlvo } from "../lib/guardarProcesso";
+import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import { Button } from "./ui/button";
 import { Input, Select } from "./ui/input";
 import { Modal } from "./ui/modal";
@@ -93,8 +96,84 @@ export function ListaPrisoes({ eventos }: { eventos: PrisaoLida[] }) {
 }
 
 const PESO: Record<Desfecho, number> = { condenado: 0, andamento: 1, absolvido: 2, punibilidade: 3, rejeitada: 3, arquivado: 3 };
+const espera = (ms: number) => new Promise((ok) => window.setTimeout(ok, ms));
+/** Busca este alvo na Justiça agora, sem esperar a rodada das 5h, e põe na ficha o que tiver o CPF dele. */
+function Consultar({ author, data, onDone }: { author: Author; data: AppData; onDone: () => void }) {
+  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [ultima, setUltima] = useState<string | null | undefined>(undefined);
+  const vivo = useRef(true);
+  const busca = async () => (await supabase.from("court_searches").select("status,searched_at,all_courts").eq("author_id", author.id).maybeSingle()).data as { status: string; searched_at: string | null; all_courts: boolean } | null;
+  useEffect(() => { vivo.current = true; setMsg(""); setBusy(false); busca().then((b) => vivo.current && setUltima(b?.searched_at || null)); return () => { vivo.current = false; }; }, [author.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function consultar() {
+    setBusy(true); setMsg("Consultando a Justiça. Leva cerca de 1 minuto; pode continuar usando a ficha.");
+    const fim = (t: string) => { if (vivo.current) { setMsg(t); setBusy(false); } };
+    const { data: n, error } = await supabase.rpc("courts_enqueue", { p_authors: [author.id], p_all_courts: Boolean((await busca())?.all_courts) });
+    if (error) return fim("Não foi possível consultar. Tente de novo.");
+    let b = await busca();
+    if (!n && b && !["fila", "buscando"].includes(b.status)) return fim("Consultado há menos de 1 hora. Tente mais tarde.");
+    if (n) data.addAudit("Busca de processos", `Consultou a Justiça para o card: ${author.name}.`);
+    for (let i = 0; i < 60 && b && ["fila", "buscando"].includes(b.status); i += 1) { await espera(4000); if (!vivo.current) return undefined; b = await busca(); }
+    if (!vivo.current) return undefined;
+    if (!b || ["fila", "buscando"].includes(b.status)) return fim("Ainda na fila. Abra a ficha de novo daqui a alguns minutos.");
+    if (b.status === "sem_dados") return fim("Falta o CPF ou o nome completo no cadastro para consultar.");
+    if (b.status === "erro") return fim("A Justiça não respondeu agora. Tente mais tarde.");
+    setUltima(b.searched_at);
+    try {
+      const { entrou, conferir } = await guardarNovosDoAlvo(data, author.id);
+      const resto = conferir ? ` ${conferir === 1 ? "Há 1 processo em que só o nome confere" : `Há ${conferir} processos em que só o nome confere`}: veja em Osint, Processos.` : "";
+      fim(entrou ? `${entrou === 1 ? "1 processo com novidade entrou" : `${entrou} processos com novidade entraram`} na ficha. O resumo aparece em até 1 minuto.${resto}` : `Nada novo para este alvo.${resto}`);
+      for (let i = 0; entrou && i < 5; i += 1) { await espera(18000); if (!vivo.current) return undefined; onDone(); }
+    } catch (e) { console.error(e); fim("A consulta terminou, mas não foi possível pôr na ficha. Abra Osint, Processos."); }
+    return undefined;
+  }
+  return <>
+    <Button size="sm" variant="gold" disabled={busy} onClick={consultar}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{busy ? "Consultando…" : "Consultar agora"}</Button>
+    {(msg || ultima !== undefined) && <p role="status" className="order-last w-full text-xs text-pm-muted">{msg || (ultima ? `Última consulta à Justiça: ${new Date(ultima).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. Refeita todo dia às 5h.` : "Ainda não consultado na Justiça.")}</p>}
+  </>;
+}
+
+/** Se está preso hoje: só os sistemas oficiais dizem. Copia o dado que cada um pede e abre o site; nada vai no endereço. */
+function OndeConsultar({ author }: { author: Author }) {
+  const [msg, setMsg] = useState("");
+  const cpf = cpfDoAlvo({ name: author.name, document: author.document, notes: author.notes });
+  const rg = author.document.match(/\bRG\D{0,14}([\d.]{5,12})/i)?.[1].replace(/\D/g, "") || "";
+  async function abrir(url: string, valor: string, dica: string) {
+    // Copia antes de abrir: com a outra aba na frente, o navegador recusa a cópia.
+    const copia = navigator.clipboard?.writeText(valor); window.open(url, "_blank", "noopener,noreferrer");
+    try { if (!copia) throw new Error("sem cópia"); await copia; setMsg(dica); } catch { setMsg(`Use este dado na consulta: ${valor}`); }
+  }
+  return (
+    <div className="rounded-sm border border-pm-line bg-pm-cream/60 p-3">
+      <p className="text-sm font-bold">Está preso hoje?</p>
+      <p className="text-xs text-pm-muted">O diário mostra a ordem de soltura, não a saída da unidade. Confirme nos sistemas oficiais.</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <Button size="sm" variant="outline" onClick={() => abrir("http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/", rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}><ExternalLink />Unidade prisional (SIGPRI)</Button>
+        <Button size="sm" variant="outline" onClick={() => abrir("https://portalbnmp.cnj.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}><ExternalLink />Mandados (BNMP)</Button>
+      </div>
+      {msg && <p role="status" className="mt-2 text-xs font-bold">{msg}</p>}
+    </div>
+  );
+}
+
+/** Os trechos das decisões de prisão e soltura, só quando a pessoa abre. */
+function Historico({ author }: { author: Author }) {
+  const [ev, setEv] = useState<PrisaoLida[] | null>(null); const [falhou, setFalhou] = useState(false);
+  async function ler() {
+    if (ev) return;
+    const { data: rows, error } = await supabase.from("court_findings").select("process_number,class_name,organ,published_on,body").eq("author_id", author.id).eq("status", "confirmado");
+    if (error) { setFalhou(true); return; }
+    const vistos = new Set<string>(); setFalhou(false);
+    setEv((rows || []).flatMap((r: any) => prisoesEm(author.name, r.class_name || "", r.organ || "", r.body || "").map((e) => ({ ...e, publicado: r.published_on || "", processo: r.process_number })))
+      .sort((a, b) => (b.data || b.publicado).localeCompare(a.data || a.publicado))
+      .filter((e) => { const k = `${e.processo}|${e.tipo}|${e.data || e.publicado}`; if (vistos.has(k)) return false; vistos.add(k); return true; }));
+  }
+  return <details className="group" onToggle={(e) => { if (e.currentTarget.open) ler(); }}>
+    <summary className="cursor-pointer list-none rounded-sm border border-pm-line px-3 py-2 text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>Ver prisões e solturas nas decisões</summary>
+    <div className="mt-2">{falhou ? <p className="text-sm">Não foi possível carregar. Feche e abra de novo.</p> : !ev ? <p className="text-sm text-pm-muted">Carregando…</p> : ev.length ? <ListaPrisoes eventos={ev} /> : <p className="text-sm text-pm-muted">Nenhuma decisão de prisão ou soltura publicada.</p>}</div>
+  </details>;
+}
+
 /** Bloco da ficha: o resumo de cada processo e, embaixo, o PDF dele. */
-export function SituacaoJudicial({ author, data }: { author: { id: string; name: string }; data: AppData }) {
+export function SituacaoJudicial({ author, data }: { author: Author; data: AppData }) {
   const canEdit = data.permissions.edit;
   const [rs, setRs] = useState<Resultado[] | null>(null);
   const [falhou, setFalhou] = useState(false);
@@ -116,6 +195,7 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
     <div className="rounded-sm border border-pm-line bg-white p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="pm-label !mb-0 flex flex-1 items-center gap-1.5"><Gavel className="h-3.5 w-3.5 text-pm-gold-dark" />Situação judicial</p>
+        {canEdit && data.canView("osint") && <Consultar key={author.id} author={author} data={data} onDone={load} />}
         {canEdit && <Button size="sm" onClick={() => setRegistro({ authorId: author.id, name: author.name })}><Plus />Adicionar</Button>}
       </div>
       {falhou ? <p className="text-sm">Não foi possível carregar. <button type="button" className="font-bold underline" onClick={load}>Tentar de novo</button></p>
@@ -132,6 +212,8 @@ export function SituacaoJudicial({ author, data }: { author: { id: string; name:
               {canEdit && <button type="button" aria-label="Editar" title="Editar" onClick={() => setRegistro({ authorId: author.id, name: author.name, atual: r })} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-pm-line/40"><Edit3 className="h-4 w-4" /></button>}
               {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
+          {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
+          <OndeConsultar key={`o${author.id}`} author={author} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
             <ul className="mt-2 divide-y divide-pm-line">{outros.map((p) => <li key={p.id} className="flex items-center gap-2 py-1.5">
