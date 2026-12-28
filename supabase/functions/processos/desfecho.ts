@@ -127,13 +127,15 @@ export function prisoesEm(nome: string, classe: string, orgao: string, texto: st
     for (const m of t.matchAll(re)) {
       const at = m.index!; const fim = at + m[0].length; const antes = t.slice(Math.max(0, at - 280), at);
       // "INDEFIRO os pedidos e MANTENHO a custódia": o indefiro é do pedido da defesa; quem fala agora é o juiz.
-      const manda = /^(?:indefiro|converto|mantenho|concedo|revogo|relaxo|substituo|imponho)/.test(m[0]);
+      const manda = /^(?:indefiro|decreto|converto|mantenho|concedo|revogo|relaxo|substituo|imponho)/.test(m[0]);
       if (manda ? /\b(?:nao|deixo de)\s*$/.test(antes) : PEDIDO.test(antes.slice(-90))) continue;
       if (tipo === "descumpriu" && (/\b(?:podera|poderao|ensejar\w*|implicar\w*|acarretar\w*|importar\w*|resultar\w*)/.test(t.slice(fim, fim + 140)) || /(?:advert\w*|ciente\w*|em caso d[eo]|hipotese d[eo])[^.;]{0,60}$/.test(antes))) continue; // advertência padrão
       const decide = DECIDE.test(m[0]); const noFim = disp >= 0 && at >= disp && at < disp + 3500;
       const d = t.slice(fim, fim + 60).split(/[.;]/)[0].match(/(?:em|no dia|desde|de) (\d{2})\/(\d{2})\/(\d{4})/) || t.slice(Math.max(0, at - 90), at).match(/(\d{2})\/(\d{2})\/(\d{4}),?[^.;]{0,60}$/);
       const passado = PASSADO.test(antes);
-      const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + 320));
+      // "INDEFIRO a revogação da prisão de FULANO. [...] em relação a BELTRANO": o nome tem de estar na mesma frase.
+      const frase = /^(?:mantenho|indefiro)/.test(m[0]) ? t.slice(fim, fim + 320).split(/[.;]\s/)[0].length : 320;
+      const perto = citaNome(nome, t.slice(Math.max(0, at - 200), fim + frase));
       const todos = /\bas prisoes\b[^.;]{0,60}$/.test(antes); // "as prisões em flagrante foram convertidas": de todos os réus
       if (varios && !perto && !todos) continue; // fala de outro réu
       let peso = 0;
