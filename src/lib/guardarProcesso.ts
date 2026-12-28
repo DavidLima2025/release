@@ -1,8 +1,8 @@
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import type { ReportImage } from "./report/model";
-import { ATO_NOME, ATO_ORDEM, ehDecisao, lerAto, type Leitura } from "./atos";
-import { decideAlgo } from "./resultados";
+import { ATO_NOME, ATO_ORDEM, CNJ, ehDecisao, lerAto, type Leitura } from "./atos";
+import { DESFECHOS, decideAlgo, resumirProcesso, titulo } from "./resultados";
 
 export type Publicado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: "cpf" | "dados" | "nome" | "diverge"; match_notes: string[]; body: string; lido: Leitura };
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,body";
@@ -56,3 +56,30 @@ export async function gerarPdfDoProcesso(data: AppData, authorId: string, numero
   if (error || !rows?.length) return false;
   return guardarProcesso(data, authorId, (rows as any[]).map(lido));
 }
+
+/** Texto de um PDF do tribunal, com o número do processo e a data da assinatura. */
+export async function lerPdf(file: File) {
+  const { extractPdfItems } = await import("./pdf");
+  let texto = "";
+  try { texto = (await extractPdfItems(file)).map((x) => x.str).join(" ").replace(/\s+/g, " ").trim(); } catch { /* protegido ou digitalizado */ }
+  const d = texto.match(/(\d{2})\/(\d{2})\/(\d{4}) \d{2}:\d{2}(?::\d{2})?/);
+  return { texto, numero: texto.match(CNJ)?.[0] || file.name.match(CNJ)?.[0] || "", assinado: d ? `${d[3]}-${d[2]}-${d[1]}` : "", ato: lerAto(file.name, texto).ato };
+}
+/** Lê a decisão enviada e preenche a Situação judicial. Devolve o que entendeu, ou vazio. */
+export async function preencherPeloPdf(author: { id: string; name: string }, numero: string, classe: string, pdf: { texto: string; assinado: string }): Promise<string> {
+  if (pdf.texto.length < 200) return "";
+  const r = resumirProcesso(author.name, [{ class_name: classe || "AÇÃO PENAL", organ: "", published_on: pdf.assinado || null, body: pdf.texto }]);
+  if (!r) return "";
+  const { data: tem } = await supabase.from("court_outcomes").select("id,outcome,crime,penalty,regime,prison,decided_on,court,hidden").eq("author_id", author.id).eq("process_number", numero).maybeSingle();
+  const v = tem as any;
+  // Decisão sobre prisão não apaga a sentença que já está na ficha; sentença nova vale mais.
+  if (v && !v.hidden && v.outcome !== "andamento" && r.outcome === "andamento") {
+    if (!r.prison || (r.decided_on || pdf.assinado || "") < (v.decided_on || "")) return "";
+    const { error } = await supabase.from("court_outcomes").update({ prison: r.prison }).eq("id", v.id);
+    return error ? "" : r.prison;
+  }
+  const row = { author_id: author.id, process_number: numero, outcome: r.outcome, final: r.final, crime: r.crime || v?.crime || "", penalty: r.outcome === "condenado" ? r.penalty : "", regime: r.outcome === "condenado" ? r.regime : "", prison: r.prison || v?.prison || "", note: r.note, decided_on: r.decided_on || pdf.assinado || null, court: r.court || v?.court || "", auto: false, hidden: false };
+  const { error } = await supabase.from("court_outcomes").upsert(row, { onConflict: "author_id,process_number" });
+  return error ? "" : [r.outcome === "andamento" ? r.prison || DESFECHOS.andamento : titulo(r), r.crime].filter(Boolean).join(", ");
+}
+export const descricaoBaixada = (ato: Leitura["ato"], numero: string) => `Processo judicial: ${ato === "aviso" ? "Documento" : ATO_NOME[ato]} baixada do tribunal${numero ? `, ${numero}` : ""}`;

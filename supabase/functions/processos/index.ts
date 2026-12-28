@@ -32,7 +32,7 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
   const cpf = cpfDoAlvo(a);
   const porNome = nomePesquisavel(a.name);
   // Processos que a pessoa trouxe do PJe: são certamente dele. Consulta pelo número, que acha até o que sai só com as iniciais.
-  const { data: casos } = await admin.from("court_cases").select("process_number,by_cpf,last_move").eq("author_id", a.id).order("checked_at", { ascending: true, nullsFirst: true });
+  const { data: casos } = await admin.from("court_cases").select("process_number,by_cpf,last_move,checked_at").eq("author_id", a.id).order("checked_at", { ascending: true, nullsFirst: true });
   const caso = new Map((casos || []).map((c: any) => [c.process_number as string, c]));
   if (!cpf && !porNome && !caso.size) return { status: "sem_dados", used_cpf: false, used_name: false, total_name: null, found: 0 };
   const vistos = new Map<string, any>();
@@ -44,6 +44,7 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
     for (const i of (await consulta({ numeroProcesso: c.process_number.replace(/\D/g, "") }, { all_courts: true, since: a.since })).items) vistos.set(String(i.id), i);
     await admin.from("court_cases").update({ checked_at: new Date().toISOString() }).eq("author_id", a.id).eq("process_number", c.process_number);
   }
+  const restam = (casos || []).filter((c: any) => !c.checked_at && !hoje.includes(c)).length; // lista grande: continua na próxima volta
   const rows = [];
   const numero = (i: any) => String(i.numeroprocessocommascara || i.numero_processo || "");
   const civeis = processosCiveis([...vistos.values()].map((i) => ({ numero: numero(i), classe: i.nomeClasse || "", orgao: i.nomeOrgao || "", texto: textoPuro((i.texto || "").slice(0, 12_000)) })));
@@ -75,7 +76,7 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
   }
   await avisa(a, guardar.filter((r) => novos.has(r.source_id) && r.status !== "descartado")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
   // Busca parcial (só os últimos dias) não troca os totais da busca completa.
-  return { status: "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: guardar.length }) };
+  return { status: restam && !a.since ? "fila" : "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: guardar.length }) };
 }
 
 /** Avisa só decisão recente e de quem é certamente o alvo: CPF ou dados iguais, ou processo que já está na ficha. */
