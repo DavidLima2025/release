@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Edit3, ExternalLink, FileText, RefreshCw, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClipboardPaste, Edit3, ExternalLink, FileText, RefreshCw, Gavel, Lock, LockOpen, Radio, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { supabase } from "../supabase";
 import type { AppData } from "../hooks/useAppData";
 import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
 import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
-import { guardarNovosDoAlvo } from "../lib/guardarProcesso";
+import { gerarPdfDoProcesso, guardarNovosDoAlvo } from "../lib/guardarProcesso";
+import { ehCriminal, lerCasos, lerListaPje, type Caso } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import { Button } from "./ui/button";
 import { Input, Select } from "./ui/input";
@@ -132,7 +133,7 @@ function Consultar({ author, data, onDone }: { author: Author; data: AppData; on
 }
 
 /** Se está preso hoje: só os sistemas oficiais dizem. Copia o dado que cada um pede e abre o site; nada vai no endereço. */
-function OndeConsultar({ author }: { author: Author }) {
+function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => void }) {
   const [msg, setMsg] = useState("");
   const cpf = cpfDoAlvo({ name: author.name, document: author.document, notes: author.notes });
   const rg = author.document.match(/\bRG\D{0,14}([\d.]{5,12})/i)?.[1].replace(/\D/g, "") || "";
@@ -147,11 +148,49 @@ function OndeConsultar({ author }: { author: Author }) {
       <p className="text-xs text-pm-muted">O PJe lista todos os processos públicos. SIGPRI e BNMP dizem se está preso hoje: o diário mostra a ordem de soltura, não a saída da unidade.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <Button size="sm" variant="outline" onClick={() => abrir("https://pje-consulta-publica.tjmg.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole no campo CPF: assim não vem homônimo." : "Nome copiado. Cole em Nome da Parte; pode vir homônimo.")}><ExternalLink />Processos (PJe)</Button>
+        {onColar && <Button size="sm" variant="gold" onClick={onColar}><ClipboardPaste />Colar lista do PJe</Button>}
         <Button size="sm" variant="outline" onClick={() => abrir("http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/", rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}><ExternalLink />Unidade prisional (SIGPRI)</Button>
         <Button size="sm" variant="outline" onClick={() => abrir("https://portalbnmp.cnj.jus.br/", cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}><ExternalLink />Mandados (BNMP)</Button>
       </div>
       {msg && <p role="status" className="mt-2 text-xs font-bold">{msg}</p>}
     </div>
+  );
+}
+
+/** A pessoa pesquisa no PJe (que barra robô), copia os resultados e cola aqui. */
+function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; data: AppData; open: boolean; onClose: () => void; onSaved: (n: number) => void }) {
+  const [texto, setTexto] = useState(""); const [porCpf, setPorCpf] = useState<boolean | null>(null); const [fora, setFora] = useState<Set<string>>(new Set()); const [erro, setErro] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setTexto(""); setPorCpf(null); setFora(new Set()); setErro(""); } }, [open]);
+  const lidos = useMemo(() => lerListaPje(texto), [texto]); const crim = lidos.filter(ehCriminal); const civeis = lidos.length - crim.length;
+  // Pelo CPF, todos são dele. Pelo nome, a pessoa marca um por um.
+  const como = (cpf: boolean) => { setPorCpf(cpf); setFora(cpf ? new Set() : new Set(crim.map((p) => p.number))); };
+  const marcados = crim.filter((p) => !fora.has(p.number));
+  async function salvar() {
+    if (porCpf === null) { setErro("Diga como você pesquisou no PJe."); return; }
+    setBusy(true); setErro("");
+    const { data: n, error } = await supabase.rpc("courts_cases_save", { p_author: author.id, p_cases: marcados.map((p) => ({ number: p.number, class: p.class, subject: p.subject, parties: p.parties, move: p.move, moveOn: p.moveOn })), p_by_cpf: porCpf });
+    setBusy(false);
+    if (error) { setErro("Não foi possível guardar. Tente de novo."); return; }
+    await data.addAudit("Processos do PJe", `Guardou ${n} processo(s) do PJe no card: ${author.name}.`);
+    onSaved(Number(n) || 0); onClose();
+  }
+  return (
+    <Modal open={open} onClose={onClose} title={author.name} eyebrow="Colar lista do PJe"
+      footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button variant="gold" disabled={busy || !marcados.length} onClick={salvar}>{busy && <Loader2 className="animate-spin" />}{marcados.length === 1 ? "Guardar 1 processo" : `Guardar ${marcados.length} processos`}</Button></>}>
+      <div className="space-y-4">
+        <label className="block text-sm"><span className="mb-1 block font-bold">Resultados do PJe</span>
+          <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setPorCpf(null); setErro(""); }} rows={lidos.length ? 3 : 7} placeholder="No PJe, selecione a lista de processos com o mouse, copie (Ctrl+C) e cole aqui (Ctrl+V)." className="w-full rounded-sm border border-pm-line bg-white p-3 text-sm outline-none focus:border-pm-gold" /></label>
+        {texto.trim() && !lidos.length && <p className="text-sm font-bold text-status-late">Nenhum número de processo neste texto. Copie a lista de resultados do PJe.</p>}
+        {crim.length > 0 && <div role="group" aria-label="Como pesquisou"><p className="mb-1 text-sm font-bold">Como você pesquisou no PJe?</p>
+          <div className="flex flex-wrap gap-1.5">{([[true, "Pelo CPF"], [false, "Pelo nome"]] as [boolean, string][]).map(([v, l]) => <button key={l} type="button" aria-pressed={porCpf === v} onClick={() => como(v)} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${porCpf === v ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white"}`}>{l}</button>)}</div>
+          {porCpf === false && <p className="mt-2 flex gap-1.5 text-xs font-bold"><TriangleAlert className="h-4 w-4 shrink-0 text-pm-gold-dark" />Pode haver homônimo. Marque só os que você confirmou que são deste alvo.</p>}</div>}
+        {porCpf !== null && <ul className="divide-y divide-pm-line rounded-sm border border-pm-line bg-white">{crim.map((p) => <li key={p.number}><label className="flex cursor-pointer gap-3 p-2.5 text-sm">
+          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#9B8A5C]" checked={!fora.has(p.number)} onChange={() => setFora((s) => { const n = new Set(s); if (!n.delete(p.number)) n.add(p.number); return n; })} />
+          <span className="min-w-0"><b className="block [overflow-wrap:anywhere]">{p.subject || p.class}</b><span className="block text-xs text-pm-muted [overflow-wrap:anywhere]">{p.number}{p.subject && p.class ? `, ${p.class.toLocaleLowerCase("pt-BR")}` : ""}</span>{p.move && <span className="block text-xs">{p.move}{p.moveOn ? ` (${formatBR(p.moveOn)})` : ""}</span>}</span></label></li>)}</ul>}
+        {civeis > 0 && <p className="text-xs text-pm-muted">{civeis === 1 ? "1 processo cível ficou de fora." : `${civeis} processos cíveis ficaram de fora.`}</p>}
+        {erro && <p role="alert" className="text-sm font-bold text-status-late">{erro}</p>}
+      </div>
+    </Modal>
   );
 }
 
@@ -179,12 +218,28 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const [rs, setRs] = useState<Resultado[] | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
-  const load = useCallback(() => lerResultados(author.id).then((r) => { setRs(r); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
-  useEffect(() => { setRs(null); load(); }, [load]);
+  const [casos, setCasos] = useState<Caso[]>([]); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
+  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id)]).then(([r, c]) => { setRs(r); setCasos(c); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
+  useEffect(() => { setRs(null); setCasos([]); setAviso(""); load(); }, [load]);
+  // Depois de colar, o robô leva cerca de 1 minuto: atualiza sozinho.
+  useEffect(() => { if (!aviso) return undefined; const t = window.setInterval(load, 25000); const f = window.setTimeout(() => window.clearInterval(t), 240000); return () => { window.clearInterval(t); window.clearTimeout(f); }; }, [aviso, load]);
   const pdfs = data.authorReports.filter((r) => r.authorId === author.id && ehProcesso(r));
   const lista = [...(rs || [])].sort((a, b) => PESO[a.outcome] - PESO[b.outcome] || (b.decided_on || "").localeCompare(a.decided_on || ""));
   const usados = new Set(lista.map((r) => r.process_number));
-  const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p))) : [];
+  const pje = casos.filter((c) => !usados.has(c.process_number)); const noPje = new Map(casos.map((c) => [c.process_number, c]));
+  const outros = rs ? pdfs.filter((p) => !usados.has(numeroDe(p)) && !noPje.has(numeroDe(p))) : [];
+  const [gerando, setGerando] = useState("");
+  async function gerar(numero: string) {
+    setGerando(numero); const ok = await gerarPdfDoProcesso(data, author.id, numero).catch(() => false); setGerando("");
+    if (!ok) window.alert("O diário não tem o texto desta decisão. Baixe no PJe e use Subir.");
+  }
+  const podeColar = canEdit && data.canView("osint");
+  async function tirar(c: Caso) {
+    if (!window.confirm(`Tirar o processo ${c.process_number} desta ficha?`)) return;
+    const { error } = await supabase.from("court_cases").delete().eq("id", c.id);
+    if (error) { window.alert("Não foi possível tirar. Tente de novo."); return; }
+    await data.addAudit("Processos do PJe", `Tirou o processo ${c.process_number} do card: ${author.name}.`); load();
+  }
   async function apagar(r: Resultado) {
     if (!window.confirm(`Apagar o resumo do processo ${r.process_number}?\n\nO PDF continua na lista de processos.`)) return;
     const { error } = await supabase.from("court_outcomes").update({ hidden: true }).eq("id", r.id);
@@ -202,19 +257,31 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
       {falhou ? <p className="text-sm">Não foi possível carregar. <button type="button" className="font-bold underline" onClick={load}>Tentar de novo</button></p>
         : !rs ? <p className="text-sm text-pm-muted">Carregando…</p>
         : <div className="space-y-2">
-          {!lista.length && <p className="text-sm text-pm-muted">O diário não publicou decisão deste alvo. <b className="text-pm-ink">Isso não quer dizer que ele não tenha processo:</b> réu atendido pela Defensoria ou citado só pelas iniciais não aparece. Confira no PJe.</p>}
+          {aviso && <p role="status" className="text-sm font-bold">{aviso}</p>}
+          {!lista.length && !pje.length && <p className="text-sm text-pm-muted">O diário não publicou decisão deste alvo. <b className="text-pm-ink">Isso não quer dizer que ele não tenha processo:</b> réu atendido pela Defensoria ou citado só pelas iniciais não aparece. Confira no PJe.</p>}
           {lista.map((r) => { const meus = pdfs.filter((p) => numeroDe(p) === r.process_number); return (
             <div key={r.id} className={`flex items-start gap-1 rounded-sm border p-3 ${r.outcome === "condenado" ? "border-pm-black" : "border-pm-line"}`}>
               <div className="min-w-0 flex-1">
                 <LinhasResultado r={r} />
                 <p className="mt-1 text-xs text-pm-muted [overflow-wrap:anywhere]">Processo {r.process_number}{r.court ? `, ${r.court}` : ""}{r.decided_on ? `, ${formatBR(r.decided_on)}` : ""}{r.final === "sim" ? ". Transitou em julgado" : ""}</p>
                 {meus.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meus.map((p) => <Pdf key={p.id} p={p} label={meus.length > 1 ? `PDF de ${formatBR(p.createdAt.slice(0, 10))}` : "PDF da decisão"} />)}</div>}
+                {!meus.length && r.auto && podeColar && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
               </div>
               {canEdit && <button type="button" aria-label="Editar" title="Editar" onClick={() => setRegistro({ authorId: author.id, name: author.name, atual: r })} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-pm-line/40"><Edit3 className="h-4 w-4" /></button>}
               {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
           {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
-          <OndeConsultar key={`o${author.id}`} author={author} />
+          {pje.length > 0 && <details open={!lista.length || pje.length < 4} className="group rounded-sm border border-pm-line px-3 py-2">
+            <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{pje.length === 1 ? "1 processo no PJe, sem decisão publicada no diário" : `${pje.length} processos no PJe, sem decisão publicada no diário`}</summary>
+            <ul className="mt-2 divide-y divide-pm-line">{pje.map((c) => <li key={c.id} className="flex items-start gap-2 py-2 text-sm">
+              <div className="min-w-0 flex-1"><p className="font-bold [overflow-wrap:anywhere]">{c.subject || c.class_name || "Processo criminal"}</p>
+                <p className="text-xs text-pm-muted [overflow-wrap:anywhere]">{c.process_number}{c.subject && c.class_name ? `, ${c.class_name.toLocaleLowerCase("pt-BR")}` : ""}</p>
+                {c.last_move && <p className="text-xs [overflow-wrap:anywhere]">{c.last_move}{c.last_move_on ? ` (${formatBR(c.last_move_on)})` : ""}</p>}
+                {pdfs.filter((p) => numeroDe(p) === c.process_number).map((p) => <span key={p.id} className="mt-1 inline-block"><Pdf p={p} label="PDF do processo" /></span>)}</div>
+              {canEdit && <button type="button" aria-label="Tirar processo" title="Tirar da ficha" onClick={() => tirar(c)} className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}</li>)}</ul>
+            <p className="border-t border-pm-line pt-2 text-xs text-pm-muted">Lista do PJe de {formatBR(pje.reduce((m, c) => (c.seen_at > m ? c.seen_at : m), "").slice(0, 10))}. O robô acompanha estes processos no diário, todo dia. Para atualizar a movimentação, cole a lista de novo.</p>
+          </details>}
+          <OndeConsultar key={`o${author.id}`} author={author} onColar={podeColar ? () => setColar(true) : undefined} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
             <ul className="mt-2 divide-y divide-pm-line">{outros.map((p) => <li key={p.id} className="flex items-center gap-2 py-1.5">
@@ -225,6 +292,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
           {lista.some((r) => r.auto) && <p className="text-xs text-pm-muted">Lido das decisões publicadas no diário. Antes de usar em BO, confira no PDF.</p>}
         </div>}
       <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={load} />
+      <ColarPje author={author} data={data} open={colar} onClose={() => setColar(false)} onSaved={(n) => { setAviso(`${n === 1 ? "1 processo guardado" : `${n} processos guardados`}. O robô está procurando as decisões pelo número; se houver, aparecem aqui em alguns minutos.`); load(); }} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // Monta os dados da ficha do alvo (tela e PDF). Usado pela ficha individual e pelo dossiê do levantamento de inteligência.
 import { ehProcesso, lerResultados, resumo } from "./resultados";
+import { lerCasos } from "./pje";
 import type { AppData } from "../hooks/useAppData";
 import type { InvestigationsApi } from "../hooks/useInvestigations";
 import { EXTRA_FIELDS, type Author } from "./domain";
@@ -69,7 +70,10 @@ export async function buildFichaInput(a: Author, data: AppData, api: Investigati
     return out;
   };
   // Situação judicial resumida; sem conexão, a ficha sai sem ela.
-  const judicial = (await lerResultados(a.id).catch(() => [])).map((r) => `${resumo(r)}. Processo ${r.process_number}${r.final === "sim" ? ", transitou em julgado" : ""}.`).join(" ");
+  const [resultados, casos] = await Promise.all([lerResultados(a.id).catch(() => []), lerCasos(a.id).catch(() => [])]);
+  const demais = casos.filter((c) => !resultados.some((r) => r.process_number === c.process_number) && !/^carta precat/i.test(c.class_name));
+  const outrosProc = demais.length ? ` Outros processos no PJe: ${demais.slice(0, 12).map((c) => `${c.subject || c.class_name} (${c.process_number})`).join("; ")}${demais.length > 12 ? ` e mais ${demais.length - 12}` : ""}.` : "";
+  const judicial = (resultados.map((r) => `${resumo(r)}. Processo ${r.process_number}${r.final === "sim" ? ", transitou em julgado" : ""}.`).join(" ") + outrosProc).trim();
   const [occurrencePhotos, surveyPhotos] = await Promise.all([loadCat("ocorrencia"), loadCat("levantamento")]);
   return {
     occurrencePhotos, surveyPhotos,

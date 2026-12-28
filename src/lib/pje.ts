@@ -1,0 +1,46 @@
+import { supabase } from "../supabase";
+
+/** Processo trazido da consulta pública do PJe. */
+export type ProcessoPje = { number: string; area: string; class: string; subject: string; parties: string; move: string; moveOn: string };
+export type Caso = { id: string; author_id: string; process_number: string; class_name: string; subject: string; parties: string; last_move: string; last_move_on: string | null; by_cpf: boolean; seen_at: string };
+const NUM = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/g;
+const limpo = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Lê a lista copiada da tela de resultados do PJe. Aceita com ou sem quebras de linha. */
+export function lerListaPje(texto: string): ProcessoPje[] {
+  const t = (texto || "").replace(/\r/g, "").replace(/\u00a0/g, " ");
+  const ms = [...t.matchAll(NUM)]; const out = new Map<string, ProcessoPje>();
+  // Cada item começa em "[CRIMINAL] CLASSE"; sem a etiqueta, logo depois da data do item anterior.
+  const inicio = (k: number) => {
+    const de = k ? ms[k - 1].index! + ms[k - 1][0].length : 0; const trecho = t.slice(de, ms[k].index!);
+    const tag = trecho.lastIndexOf("["); if (tag >= 0) return de + tag;
+    const data = [...trecho.matchAll(/\d{2}:\d{2}(?::\d{2})?\)/g)].pop(); return data ? de + data.index! + data[0].length : k ? ms[k].index! : 0;
+  };
+  ms.forEach((m, k) => {
+    const cab = t.slice(inicio(k), m.index!); const resto = t.slice(m.index! + m[0].length, k + 1 < ms.length ? inicio(k + 1) : undefined);
+    const area = cab.match(/\[([^\]]+)\]/)?.[1] || "";
+    const classe = limpo(cab.replace(/\[[^\]]+\]/, "").replace(/\S+\s*$/, "")); // tira a sigla grudada no número
+    const mv = [...resto.matchAll(/\(\s*(\d{2})\/(\d{2})\/(\d{4})\s+\d{2}:\d{2}(?::\d{2})?\s*\)/g)].pop();
+    const corpo = mv ? resto.slice(0, mv.index!) : resto;
+    const linhas = corpo.split(/[\n\t]+/).map(limpo).filter(Boolean);
+    let subject = "", parties = "", move = "";
+    if (linhas.length && /^[-–]/.test(linhas[0])) subject = linhas.shift()!.replace(/^[-–]\s*/, "");
+    // Colado sem quebra de linha: separa o assunto do nome das partes.
+    const junto = / X /.test(subject) ? subject.search(/\s(?:Minist[ée]rio P|PCMG|Pol[íi]cia|Justi[çc]a P|\d+ª\s)/i) : -1;
+    if (junto > 0) { linhas.unshift(subject.slice(junto + 1)); subject = subject.slice(0, junto); }
+    const ix = linhas.findIndex((l) => /\sX\s/.test(` ${l} `));
+    if (ix >= 0) { // a parte pode ocupar mais de uma linha: a última linha é a movimentação
+      const depois = linhas.slice(ix); move = mv && depois.length > 1 ? depois.pop()! : ""; parties = limpo(depois.join(" "));
+    } else if (linhas.length) move = limpo(linhas.join(" "));
+    if (!out.has(m[0])) out.set(m[0], { number: m[0], area, class: classe, subject, parties, move, moveOn: mv ? `${mv[3]}-${mv[2]}-${mv[1]}` : "" });
+  });
+  return [...out.values()];
+}
+/** O PJe marca a área: [CRIMINAL], [CÍVEL]... Sem marca, decide pela classe. */
+export const ehCriminal = (p: ProcessoPje) => (p.area ? /crim|jespcrim|juri|infrac|execu.{0,12}pen/i.test(p.area.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) || /penal|criminal|inqu[ée]rito|flagrante|antit[óo]x|protetiva/i.test(p.class) : !/c[íi]vel|alimentos|fam[íi]lia|invent[áa]rio|monit[óo]ria|despejo|t[íi]tulo extrajudicial/i.test(p.class));
+
+export async function lerCasos(authorId: string): Promise<Caso[]> {
+  const { data, error } = await supabase.from("court_cases").select("id,author_id,process_number,class_name,subject,parties,last_move,last_move_on,by_cpf,seen_at").eq("author_id", authorId).order("last_move_on", { ascending: false, nullsFirst: false });
+  if (error) throw error;
+  return (data || []) as Caso[];
+}

@@ -6,6 +6,7 @@ import { decideAlgo } from "./resultados";
 
 export type Publicado = { id: string; author_id: string; process_number: string; tribunal: string; organ: string; class_name: string; doc_type: string; published_on: string | null; parties: { nome: string; polo: string }[]; link: string | null; match: "cpf" | "dados" | "nome" | "diverge"; match_notes: string[]; body: string; lido: Leitura };
 const COLS = "id,author_id,process_number,tribunal,organ,class_name,doc_type,published_on,parties,link,match,match_notes,body";
+const lido = (x: any): Publicado => ({ ...x, parties: x.parties || [], match_notes: x.match_notes || [], body: x.body || "", lido: lerAto(x.doc_type || "", x.body || "") });
 const dia = (d: string | null) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "sem data");
 /** O diário manda classes em caixa alta com acento quebrado ("INQUéRITO"). */
 export const frase = (s: string) => { const t = (s || "").toLocaleLowerCase("pt-BR"); return t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1); };
@@ -39,7 +40,7 @@ export async function guardarNovosDoAlvo(data: AppData, authorId: string) {
   if (novos.error || conf.error) throw novos.error || conf.error;
   const dele = new Set((conf.data || []).map((x: any) => x.process_number as string));
   const grupos = new Map<string, Publicado[]>();
-  for (const x of (novos.data || []) as any[]) grupos.set(x.process_number, [...(grupos.get(x.process_number) || []), { ...x, parties: x.parties || [], match_notes: x.match_notes || [], body: x.body || "", lido: lerAto(x.doc_type || "", x.body || "") }]);
+  for (const x of (novos.data || []) as any[]) grupos.set(x.process_number, [...(grupos.get(x.process_number) || []), lido(x)]);
   let entrou = 0; let conferir = 0;
   for (const [num, items] of grupos) {
     if (!dele.has(num) && !items.some((x) => x.match === "cpf")) { conferir += 1; continue; }
@@ -47,4 +48,11 @@ export async function guardarNovosDoAlvo(data: AppData, authorId: string) {
     entrou += 1;
   }
   return { entrou, conferir };
+}
+
+/** Decisão que chegou pelo número do processo ainda não tem PDF na ficha: gera na hora. */
+export async function gerarPdfDoProcesso(data: AppData, authorId: string, numero: string) {
+  const { data: rows, error } = await supabase.from("court_findings").select(COLS).eq("author_id", authorId).eq("process_number", numero).eq("status", "confirmado").order("published_on", { ascending: false });
+  if (error || !rows?.length) return false;
+  return guardarProcesso(data, authorId, (rows as any[]).map(lido));
 }

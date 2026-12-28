@@ -31,30 +31,40 @@ async function consulta(filtro: Record<string, string>, alvo: { all_courts: bool
 async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string | null }) {
   const cpf = cpfDoAlvo(a);
   const porNome = nomePesquisavel(a.name);
-  if (!cpf && !porNome) return { status: "sem_dados", used_cpf: false, used_name: false, total_name: null, found: 0 };
+  // Processos que a pessoa trouxe do PJe: são certamente dele. Consulta pelo número, que acha até o que sai só com as iniciais.
+  const { data: casos } = await admin.from("court_cases").select("process_number,by_cpf,last_move").eq("author_id", a.id).order("checked_at", { ascending: true, nullsFirst: true });
+  const caso = new Map((casos || []).map((c: any) => [c.process_number as string, c]));
+  if (!cpf && !porNome && !caso.size) return { status: "sem_dados", used_cpf: false, used_name: false, total_name: null, found: 0 };
   const vistos = new Map<string, any>();
   let total: number | null = null;
   if (cpf) for (const i of (await consulta({ texto: `"${formataCpf(cpf)}"` }, a)).items) vistos.set(String(i.id), i);
   if (porNome) { const r = await consulta({ nomeParte: a.name.replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim() }, a); total = r.total; for (const i of r.items) vistos.set(String(i.id), i); }
+  const hoje = (casos || []).filter((c: any) => !a.since || !/arquivado definitivamente/i.test(c.last_move)).slice(0, 12);
+  for (const c of hoje) {
+    for (const i of (await consulta({ numeroProcesso: c.process_number.replace(/\D/g, "") }, { all_courts: true, since: a.since })).items) vistos.set(String(i.id), i);
+    await admin.from("court_cases").update({ checked_at: new Date().toISOString() }).eq("author_id", a.id).eq("process_number", c.process_number);
+  }
   const rows = [];
   const numero = (i: any) => String(i.numeroprocessocommascara || i.numero_processo || "");
   const civeis = processosCiveis([...vistos.values()].map((i) => ({ numero: numero(i), classe: i.nomeClasse || "", orgao: i.nomeOrgao || "", texto: textoPuro((i.texto || "").slice(0, 12_000)) })));
   for (const i of vistos.values()) {
-    if (i.data_cancelamento || civeis.has(numero(i))) continue;
+    if (i.data_cancelamento || (civeis.has(numero(i)) && !caso.has(numero(i)))) continue;
     const texto = textoPuro(i.texto || "").replace(/\0/g, "");
-    const c = confere(a, cpf, i, texto);
+    const meu = caso.get(numero(i));
+    const lido = confere(a, cpf, i, texto);
+    const c = meu ? { match: lido?.match === "cpf" || meu.by_cpf ? "cpf" : lido?.match === "dados" ? "dados" : "nome", notes: [...(lido && lido.match !== "diverge" ? lido.notes.filter((n) => n !== "Pode ser homônimo") : []), meu.by_cpf ? "Processo achado no PJe pelo CPF" : "Processo conferido no PJe"] } : lido;
     if (!c) continue;
     const fora = c.match === "diverge"; // CPF de outra pessoa: guarda só que já foi visto, sem texto nem nomes
     const link = /^https:\/\/[a-z0-9.-]+\.jus\.br(:\d+)?\//i.test(i.link || "") ? i.link : null;
     rows.push({ author_id: a.id, source_id: String(i.id), process_number: numero(i), tribunal: i.siglaTribunal, organ: i.nomeOrgao,
       class_name: i.nomeClasse, doc_type: i.tipoDocumento || i.tipoComunicacao, published_on: String(i.data_disponibilizacao || "").slice(0, 10) || null,
-      status: fora ? "descartado" : "novo", parties: fora ? [] : (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: fora ? "" : texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
+      status: meu ? "confirmado" : fora ? "descartado" : "novo", parties: fora ? [] : (i.destinatarios || []).slice(0, 30).map((d: any) => ({ nome: d.nome, polo: d.polo })), body: fora ? "" : texto.slice(0, MAX_TEXTO), link, match: c.match, match_notes: c.notes });
   }
   // Só o nome confere: trâmite, vista, pauta e aviso "de caráter informativo" não entram. No processo que é certamente dele, tudo é lido para o resumo.
   let guardar = rows;
   if (rows.some((r) => r.match === "nome")) {
     const { data: conf } = await admin.from("court_findings").select("process_number").eq("author_id", a.id).eq("status", "confirmado");
-    const dele = new Set([...(conf || []).map((x: any) => x.process_number), ...rows.filter((r) => r.match === "cpf" || r.match === "dados").map((r) => r.process_number)]);
+    const dele = new Set([...caso.keys(), ...(conf || []).map((x: any) => x.process_number), ...rows.filter((r) => r.match === "cpf" || r.match === "dados").map((r) => r.process_number)]);
     guardar = rows.filter((r) => r.match !== "nome" || dele.has(r.process_number) || decideAlgo(a.name, r));
   }
   const novos = new Set<string>();
@@ -63,7 +73,7 @@ async function busca(a: Alvo & { id: string; all_courts: boolean; since?: string
     if (error) throw new Error(error.message);
     (data || []).forEach((x: any) => novos.add(x.source_id));
   }
-  await avisa(a, guardar.filter((r) => novos.has(r.source_id) && r.status === "novo")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
+  await avisa(a, guardar.filter((r) => novos.has(r.source_id) && r.status !== "descartado")).catch((e) => console.error("aviso", String(e?.message).slice(0, 80)));
   // Busca parcial (só os últimos dias) não troca os totais da busca completa.
   return { status: "pronto", used_cpf: !!cpf, used_name: porNome, ...(a.since ? {} : { total_name: total, found: guardar.length }) };
 }
