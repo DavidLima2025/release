@@ -6,7 +6,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const TABLES = ["app_users", "crime_authors", "author_photos", "author_reports", "author_folders", "demands", "demand_attachments",
   "workflows", "investigations", "investigation_targets", "investigation_links", "investigation_items", "intake_links",
-  "intake_submissions", "target_roles", "face_index", "audit_logs", "trash", "change_log", "court_outcomes"];
+  "intake_submissions", "target_roles", "face_index", "audit_logs", "trash", "change_log", "court_outcomes", "court_cases"];
 const SECRET_COLS = new Set(["password_hash", "totp_secret", "totp_pending"]);
 
 Deno.serve(async () => {

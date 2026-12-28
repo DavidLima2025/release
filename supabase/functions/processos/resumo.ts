@@ -180,9 +180,15 @@ function prisao(nome: string, pubs: Publicacao[], s: Sentenca | null): string {
   return tem("retirada") ? `Tornozeleira retirada em ${quando}` : tem("descumpriu") ? `Descumpriu medida, segundo decisão de ${quando}` : `Tornozeleira em ${quando}`;
 }
 
+/** "M.P.E." num processo que é dele: o diário escondeu o nome. Troca pelas iniciais do alvo só para ler. */
+function semIniciais(nome: string, p: Publicacao): Publicacao {
+  const l = nome.trim().split(/\s+/).filter((w) => !/^(d[aeo]s?|e)$/i.test(w)).map((w) => w[0].toUpperCase()); if (l.length < 3) return p;
+  const re = new RegExp(`(?<![A-Za-z.])${l.join("\\.\\s?(?:[DE]\\.\\s?)?")}\\.?(?![A-Za-z])`, "g");
+  return { ...p, body: (p.body || "").replace(re, nome.toUpperCase()), parties: (p.parties || []).map((x) => ({ ...x, nome: (x.nome || "").replace(re, nome.toUpperCase()) })) };
+}
 /** Um processo, várias publicações: vale a decisão mais recente; dados que ela não repete vêm das anteriores. */
 export function resumirProcesso(nome: string, publicacoes: Publicacao[]): Resumo | null {
-  const pubs = [...publicacoes].filter((p) => p.body).sort((a, b) => (a.published_on || "").localeCompare(b.published_on || ""));
+  const pubs = publicacoes.map((p) => semIniciais(nome, p)).filter((p) => p.body).sort((a, b) => (a.published_on || "").localeCompare(b.published_on || ""));
   let s: Sentenca | null = null; let final: Resumo["final"] = "nao_sei"; let court = ""; const penas = new Set<string>();
   for (const p of pubs) {
     const n = sentenca(nome, p);
