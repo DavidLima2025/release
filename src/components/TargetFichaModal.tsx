@@ -206,7 +206,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
                 return (
                   <button key={c.author.id} type="button" onClick={() => onOpenAuthor?.(c.author)} className="flex gap-2.5 rounded-sm border border-pm-line p-2 text-left hover:border-pm-gold">
                     <div className="grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-pm-sand">
-                      {ph ? <img src={data.getIntelFileUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-6 w-6 text-pm-muted" />}
+                      {ph ? <img src={data.getThumbUrl(ph.filePath)} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-6 w-6 text-pm-muted" />}
                     </div>
                     <div className="min-w-0 flex-1 text-xs">
                       <p className="truncate text-sm font-black uppercase">{c.author.name}</p>

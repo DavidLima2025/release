@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { makeThumb, thumbPath, wantsThumb } from "../lib/thumbs";
+import { watchData } from "../lib/dataVersion";
 import { DEMAND_BUCKET, INTEL_BUCKET, setReadOnly, setSessionToken, supabase } from "../supabase";
 import {
   AppUser, Attachment, AuditLog, Author, AuthorCategory, AuthorFile, DEFAULT_CHECKLIST, MAIN_ADMIN_LOGIN, Task, Workflow,
@@ -142,7 +144,6 @@ export function useAppData(notify: Notify) {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [taskRows, setTaskRows] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [authorCategories, setAuthorCategories] = useState<AuthorCategory[]>([]);
   const [authors, setAuthors] = useState<Author[]>([]);
@@ -151,6 +152,7 @@ export function useAppData(notify: Notify) {
   // Links temporários dos arquivos do banco de alvos (o espaço intelligence-files é privado).
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const signedAt = useRef<Record<string, number>>({});
+  const noThumb = useRef(new Set<string>()); // miniaturas que ainda não existem
   // M3: links de foto duram 30 min; renova os que passaram de 20 min enquanto o sistema está aberto.
   useEffect(() => {
     const t = setInterval(async () => {
@@ -214,7 +216,8 @@ export function useAppData(notify: Notify) {
     const tick = async () => {
       const idle = Date.now() - lastActivity.current;
       if (idle > 30 * 60 * 1000) { logoutRef.current?.("Sessão encerrada por inatividade (30 min). Entre novamente."); return; }
-      if (lastActivity.current > lastPing && Date.now() - lastPing > 4 * 60 * 1000) {
+      // Mantém a sessão viva no servidor enquanto a tela não passou do limite de inatividade acima.
+      if (Date.now() - lastPing > 4 * 60 * 1000) {
         lastPing = Date.now();
         const { data } = await supabase.rpc("session_ping", { p_token: tokenRef.current });
         if (data === false) logoutRef.current?.("Sua sessão expirou. Entre novamente.");
@@ -241,7 +244,8 @@ export function useAppData(notify: Notify) {
   const applyServerUser = useCallback((row: any, token: string) => {
     const next = { token, user: normalizeUser(row) };
     saveSession(next);
-    setSession(next);
+    // Nada mudou no cadastro: mantém o mesmo objeto para não redesenhar o site à toa.
+    setSession((cur) => (cur && JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
     return next;
   }, []);
 
@@ -267,13 +271,11 @@ export function useAppData(notify: Notify) {
     try {
       const token = tokenRef.current;
       if (!token) return;
-      const canAudit = getPermissions(userRef.current).audit;
-      const [sessionRes, usersRes, workflowsRes, tasksRes, logsRes, attachmentsRes, categoriesRes, authorsRes, photosRes, reportsRes] = await Promise.all([
+      const [sessionRes, usersRes, workflowsRes, tasksRes, attachmentsRes, categoriesRes, authorsRes, photosRes, reportsRes] = await Promise.all([
         supabase.rpc("validate_session", { p_token: token }),
         supabase.from("app_users").select("id,name,war_name,register,unit,role,email,phone,login,status,last_login_at,must_change_password,permissions").order("created_at", { ascending: false }),
         supabase.from("workflows").select("*").order("position", { ascending: true }),
         supabase.from("demands").select("*, responsible:app_users!demands_responsible_id_fkey(id,name,war_name), manager:app_users!demands_manager_id_fkey(id,name,war_name), workflow:workflows(id,name,position)").order("date", { ascending: true }),
-        canAudit ? supabase.rpc("list_audit_logs", { p_token: token, p_limit: 1000 }) : Promise.resolve({ data: [], error: null }),
         supabase.from("demand_attachments").select("*").order("created_at", { ascending: false }),
         supabase.from("author_folders").select("*").order("name", { ascending: true }),
         supabase.from("crime_authors").select("*").order("created_at", { ascending: false }),
@@ -308,7 +310,6 @@ export function useAppData(notify: Notify) {
       if (usersRes.data) setUsers(usersRes.data.map(normalizeUser));
       if (workflowsRes.data) setWorkflows(workflowsRes.data.map(normalizeWorkflow).sort((a, b) => a.position - b.position));
       if (tasksRes.data) setTaskRows(tasksRes.data);
-      if (logsRes.data) setAuditLogs(logsRes.data as AuditLog[]);
       if (attachmentsRes.data) setAttachments(attachmentsRes.data.map(normalizeAttachment));
       if (categoriesRes.data) setAuthorCategories(categoriesRes.data.map(normalizeAuthorCategory));
       if (authorsRes.data) setAuthors(authorsRes.data.map(normalizeAuthor));
@@ -318,13 +319,16 @@ export function useAppData(notify: Notify) {
       const stored = [...(photosRes.data || []), ...(reportsRes.data || [])].map((r: any) => r.file_path as string)
         .filter((path) => path && !/^https?:\/\//i.test(path));
       const now = Date.now();
-      const missing = [...new Set(stored)].filter((path) => !signedAt.current[path] || now - signedAt.current[path] > 20 * 60 * 1000);
-      for (let i = 0; i < missing.length; i += 100) {
-        const chunk = missing.slice(i, i + 100);
+      const thumbs = (photosRes.data || []).map(normalizeAuthorFile).filter(wantsThumb).map((p) => thumbPath(p.filePath)).filter((p) => !noThumb.current.has(p));
+      const stale = (path: string) => !signedAt.current[path] || now - signedAt.current[path] > 20 * 60 * 1000;
+      // Originais e miniaturas em pedidos separados: problema numa miniatura não pode esconder a foto.
+      const inHundreds = (list: string[]) => { const all = [...new Set(list)].filter(stale); return Array.from({ length: Math.ceil(all.length / 100) }, (_, i) => all.slice(i * 100, i * 100 + 100)); };
+      for (const chunk of [...inHundreds(stored), ...inHundreds(thumbs)]) {
         const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(chunk, SIGN_SECONDS);
         if (signed?.length) {
           const next: Record<string, string> = {};
           signed.forEach((item: any) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
+          chunk.forEach((p) => { if (!next[p] && p.startsWith("miniaturas/")) noThumb.current.add(p); });
           setSignedUrls((current) => ({ ...current, ...next }));
         }
       }
@@ -347,14 +351,14 @@ export function useAppData(notify: Notify) {
   useEffect(() => {
     if (!currentUser) return undefined;
     loadData();
-    const tables = ["app_users", "workflows", "demands", "audit_logs", "demand_attachments", "author_folders", "crime_authors", "author_photos", "author_reports"];
+    const tables = ["app_users", "workflows", "demands", "demand_attachments", "author_folders", "crime_authors", "author_photos", "author_reports"];
     const channel = tables.reduce((ch, table) => ch.on("postgres_changes" as any, { event: "*", schema: "public", table }, reload), supabase.channel("si6cia-live"));
     channel.subscribe();
-    // Com as tabelas protegidas por sessão o realtime não entrega eventos; a lista se atualiza a cada 30 s.
-    const poll = window.setInterval(loadData, 30000);
+    // Com as tabelas protegidas por sessão o realtime não entrega eventos; a cada 30 s confere se algo mudou.
+    const stopWatch = watchData("base", loadData);
     const clock = window.setInterval(() => setToday(todayISO()), 60000);
     return () => {
-      window.clearInterval(poll);
+      stopWatch();
       window.clearInterval(clock);
       supabase.removeChannel(channel);
     };
@@ -734,6 +738,9 @@ export function useAppData(notify: Notify) {
     if (/^https?:\/\//i.test(path)) return path;
     return signedUrls[path] || "";
   }
+  /** Versão leve da foto, para cards e listas; sem miniatura ainda, a original. */
+  const getThumbUrl = (path: string) => signedUrls[thumbPath(path)] || getIntelFileUrl(path);
+  const hasThumb = (path: string) => Boolean(signedUrls[thumbPath(path)]);
 
 
   async function addAuthorCategory(category: { name: string; description: string }) {
@@ -872,6 +879,7 @@ export function useAppData(notify: Notify) {
     // Busca facial: lê o rosto já agora, em segundo plano (se o modelo está no aparelho).
     if (kind === "photo" && saved?.id && (file.type || "image/").startsWith("image/"))
       import("../lib/faceAutoIndex").then((m) => m.queueFaceIndex({ photoId: saved.id, authorId: author.id, blob: file, userId: currentUser?.id })).catch(() => undefined);
+    if (kind === "photo" && wantsThumb({ filePath: path, fileSize: file.size, mimeType: fileContentType(file) })) makeThumb(path, file);
     if (!options.noAudit) await addAudit(kind === "photo" ? "Foto anexada" : "Relatório anexado", `Anexou ${file.name} no card: ${author.name}.`);
     if (!options.silent) notify(kind === "photo" ? "Foto anexada." : "Relatório anexado.");
     reload();
@@ -907,7 +915,7 @@ export function useAppData(notify: Notify) {
   async function deleteAuthorPhoto(photo: AuthorFile, options: { silent?: boolean } = {}) {
     const { error } = await supabase.from("author_photos").delete().eq("id", photo.id);
     if (error) { notify("Erro ao remover a foto.", "error"); return false; }
-    await fileStore.from(INTEL_BUCKET).remove([photo.filePath]);
+    await fileStore.from(INTEL_BUCKET).remove(wantsThumb(photo) ? [photo.filePath, thumbPath(photo.filePath)] : [photo.filePath]);
     if (!options.silent) notify("Foto removida.");
     reload();
     return true;
@@ -977,7 +985,7 @@ export function useAppData(notify: Notify) {
 
   return {
     // estado
-    currentUser, checkingSession, loading, today, users, workflows, tasks, auditLogs, attachments, authorCategories, authors, authorPhotos, authorReports, permissions, accessReady, canView,
+    currentUser, checkingSession, loading, today, users, workflows, tasks, attachments, authorCategories, authors, authorPhotos, authorReports, permissions, accessReady, canView,
     // sessão
     login, logout, reload, changeOwnPassword, fetchAuditLogs, addAudit,
     security, totpBegin, totpConfirm, mySessions, endOtherSessions, adminEndSessions, adminResetTotp,
@@ -989,7 +997,7 @@ export function useAppData(notify: Notify) {
     // workflow
     addWorkflow, deleteWorkflow, moveWorkflow,
     // alvos
-    getIntelFileUrl, addAuthorCategory, updateAuthorCategory, moveAuthors, deleteAuthorCategory, addAuthor, updateAuthor, deleteAuthor, setAuthorHome, setReportGeo, mergeAuthors, uploadAuthorFile, deleteAuthorPhoto, deleteAuthorReport, setCoverPhoto, importTrelloBoard,
+    getIntelFileUrl, getThumbUrl, hasThumb, addAuthorCategory, updateAuthorCategory, moveAuthors, deleteAuthorCategory, addAuthor, updateAuthor, deleteAuthor, setAuthorHome, setReportGeo, mergeAuthors, uploadAuthorFile, deleteAuthorPhoto, deleteAuthorReport, setCoverPhoto, importTrelloBoard,
   };
 }
 

@@ -1,5 +1,5 @@
 export function SiShield({ className = "h-12 w-auto" }: { className?: string }) {
-  return <img src="/logo-si.png" alt="Logo SI" className={`${className} select-none drop-shadow-[0_4px_10px_rgba(0,0,0,.35)]`} draggable={false} />;
+  return <img src="/logo-si.webp" alt="Logo SI" className={`${className} select-none drop-shadow-[0_4px_10px_rgba(0,0,0,.35)]`} draggable={false} />;
 }
 
 export function Brand({ compact = false }: { compact?: boolean }) {

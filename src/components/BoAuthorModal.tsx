@@ -389,7 +389,7 @@ export function BoAuthorModal({ open, data, api, onClose, onDone, investigationI
                   <label className="group relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-sm border border-dashed border-pm-line bg-pm-cream text-center text-xs text-pm-muted hover:border-pm-gold">
                     {p.preview ? <img src={p.preview} alt="" className="absolute inset-0 h-full w-full object-cover" />
                       : p.existing && data.authorPhotos.some((ph) => ph.authorId === p.existing!.id)
-                        ? <img src={data.getIntelFileUrl(data.authorPhotos.find((ph) => ph.authorId === p.existing!.id)!.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" />
+                        ? <img src={data.getThumbUrl(data.authorPhotos.find((ph) => ph.authorId === p.existing!.id)!.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" />
                         : <UserRound className="mb-1 h-10 w-10" />}
                     <span className="relative z-10 mt-auto w-full bg-pm-black/80 py-1.5 font-bold uppercase text-white"><Camera className="mr-1 inline h-3.5 w-3.5" />{p.preview ? "Trocar foto" : "Adicionar foto"}</span>
                     <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { choosePhoto(p.key, e.target.files?.[0] || null); e.target.value = ""; }} />
