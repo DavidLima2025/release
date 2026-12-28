@@ -44,3 +44,21 @@ export async function lerCasos(authorId: string): Promise<Caso[]> {
   if (error) throw error;
   return (data || []) as Caso[];
 }
+
+export type DocPje = { number: string; id: string; type: string; on: string; text: string; organ: string; parties: string[] };
+/** O que o ajudante copiou: a mesma lista, com as decisões dentro. */
+export function lerPacote(texto: string): { cpf: string; lista: ProcessoPje[]; docs: DocPje[]; mais: number } | null {
+  const t = (texto || "").trim(); if (!t.startsWith("SI-PJE:")) return null;
+  try {
+    const p = JSON.parse(t.slice(7)); const lista: ProcessoPje[] = []; const docs: DocPje[] = []; let mais = 0;
+    for (const c of p.casos || []) {
+      const l = lerListaPje(String(c.linha || ""))[0]; if (!l) continue;
+      lista.push(l); mais += Number(c.mais) || 0; const parties = (c.reus || []).map(String); const movs: string[] = (c.movs || []).map(String);
+      for (const d of c.docs || []) docs.push({ number: l.number, id: String(d.id), type: String(d.tipo), on: String(d.quando || ""), text: String(d.texto || ""), organ: String(d.texto || "").match(/Comarca de [^/\n]{2,60}\/\s*([^\n]{4,120}?Comarca d[eao] [\p{L} ]{2,40}?)(?=\s+(?:RUA|AVENIDA|PRA[ÇC]A|AV\.|R\.|Rua|Avenida|Pra[çc]a|Av\.)|\n)/u)?.[1]?.trim() || "", parties });
+      // Trânsito em julgado só aparece na movimentação. Com mais de um réu, só vale quando o processo já foi arquivado.
+      const tj = movs.find((m) => /tr[âa]nsito em julgado/i.test(m)); const dt = tj?.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      if (tj && dt && (parties.length <= 1 || movs.some((m) => /arquivado definitivamente/i.test(m)))) docs.push({ number: l.number, id: `tj-${l.number.replace(/\D/g, "")}`, type: "Movimentação", on: `${dt[3]}-${dt[2]}-${dt[1]}`, text: `Movimentação do PJe: juntada de certidão de trânsito em julgado em ${dt[0]}.`, organ: "", parties });
+    }
+    return { cpf: String(p.cpf || ""), lista, docs, mais };
+  } catch { return null; }
+}

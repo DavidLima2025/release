@@ -5,7 +5,7 @@ import { embedReportFonts } from "./fonts";
 
 export type ProcessoInput = {
   logo?: ReportImage; target: string; number: string; tribunal: string; className: string; organ: string; parties: string[]; check: string[];
-  signals: string[];
+  signals: string[]; source?: string;
   publications: { date: string; type: string; decision: boolean; missing: boolean; organ: string; body: string; link: string }[];
   generatedBy: string; generatedAt: string;
 };
@@ -52,7 +52,7 @@ export async function renderProcesso(input: ProcessoInput): Promise<Uint8Array> 
   const row = (k: string, v: string) => { if (!v) return; const ls = lines(v, 10.5, regular, CW - 88); ensure(16); text(k, M, y, 9.5, bold, MUTED); ls.forEach((l) => { ensure(15); text(l, M + 88, y, 10.5); y -= 15; }); y -= 2; };
   row("Alvo", input.target); row("Classe", input.className); row("Tribunal", input.tribunal); row("Vara", input.organ); row("Partes citadas", input.parties.join("; ")); row("Conferência", input.check.join("; "));
   y -= 4;
-  const aviso = lines("Fonte: Diário de Justiça Eletrônico Nacional (CNJ). Traz só o que foi publicado; não é cópia do processo nem prova condenação. Confira a situação atual no tribunal.", 9.5, regular, CW - 20);
+  const aviso = lines(input.source || "Fonte: Diário de Justiça Eletrônico Nacional (CNJ). Traz só o que foi publicado; não é cópia do processo nem prova condenação. Confira a situação atual no tribunal.", 9.5, regular, CW - 20);
   ensure(aviso.length * 13 + 14); page.drawRectangle({ x: M, y: y - aviso.length * 13 - 2, width: CW, height: aviso.length * 13 + 12, color: CREAM });
   aviso.forEach((l) => { text(l, M + 10, y - 3, 9.5); y -= 13; }); y -= 26;
 

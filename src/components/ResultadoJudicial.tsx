@@ -6,9 +6,10 @@ import { formatBR } from "../lib/dates";
 import { CNJ } from "../lib/atos";
 import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
-import { descricaoBaixada, gerarPdfDoProcesso, guardarNovosDoAlvo, lerPdf, preencherPeloPdf } from "../lib/guardarProcesso";
-import { ehCriminal, lerCasos, lerListaPje, type Caso } from "../lib/pje";
+import { lerDocs, pdfDoDocumento, type DocFicha, descricaoBaixada, gerarPdfDoProcesso, guardarNovosDoAlvo, lerPdf, preencherPeloPdf } from "../lib/guardarProcesso";
+import { ehCriminal, lerCasos, lerListaPje, lerPacote, type Caso } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
+import ajudante from "../lib/ajudantePje.js?raw";
 import { Button } from "./ui/button";
 import { Input, Select } from "./ui/input";
 import { Modal } from "./ui/modal";
@@ -157,11 +158,50 @@ function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => vo
   );
 }
 
+/** Favorito do navegador que junta a lista e as decisões da tela do PJe. Instala uma vez. */
+function Ajudante() {
+  const link = useRef<HTMLAnchorElement>(null); const [aberto, setAberto] = useState(false); const [msg, setMsg] = useState("");
+  const codigo = useMemo(() => `javascript:${encodeURIComponent(ajudante)}`, []);
+  useEffect(() => { link.current?.setAttribute("href", codigo); }, [codigo, aberto]); // o React não aceita endereço "javascript:"
+  return (
+    <div className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3 text-sm">
+      <p className="font-bold">Traga também as sentenças e decisões</p>
+      <p className="mt-1">Com o ajudante no navegador, um clique na tela do PJe junta tudo: processos, sentenças e decisões. No computador.</p>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="pm-tap mt-2 font-bold underline underline-offset-2">{aberto ? "Fechar" : "Instalar o ajudante (uma vez só)"}</button>
+      {aberto && <div className="mt-3 space-y-3">
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>Mostre a barra de favoritos do Chrome: <b>Ctrl+Shift+B</b>.</li>
+          <li>Arraste este botão para a barra: <a ref={link} draggable onClick={(e) => { e.preventDefault(); setMsg("Não clique aqui: arraste o botão para a barra de favoritos."); }} className="ml-1 inline-flex cursor-grab items-center rounded-sm bg-pm-black px-3 py-2 font-bold text-white">Trazer do PJe</a></li>
+          <li>No PJe, pesquise pelo CPF do alvo. Com a lista na tela, clique em <b>Trazer do PJe</b> nos favoritos.</li>
+          <li>Espere terminar, toque em <b>Copiar tudo</b>, volte aqui e cole.</li>
+        </ol>
+        {msg && <p role="status" className="font-bold">{msg}</p>}
+        <p className="text-xs">Não conseguiu arrastar? <button type="button" className="font-bold underline" onClick={async () => { try { await navigator.clipboard.writeText(codigo); setMsg("Código copiado. Crie um favorito novo e cole no campo do endereço (URL)."); } catch { setMsg("Não foi possível copiar."); } }}>Copie o código</button> e crie um favorito com ele no lugar do endereço.</p>
+      </div>}
+    </div>
+  );
+}
+/** Sentenças e decisões do PJe: abre em PDF na hora. */
+function DocsPje({ docs, author, data }: { docs: DocFicha[]; author: Author; data: AppData }) {
+  const [abrindo, setAbrindo] = useState("");
+  async function abrir(d: DocFicha) {
+    const aba = window.open("", "_blank"); setAbrindo(d.id); // abre já no toque: depois o navegador bloqueia
+    try { const url = URL.createObjectURL(await pdfDoDocumento(data, author.name, d.id)); if (aba) aba.location.href = url; else window.location.assign(url); window.setTimeout(() => URL.revokeObjectURL(url), 600000); }
+    catch (e) { console.error(e); aba?.close(); window.alert("Não foi possível abrir este documento. Tente de novo."); }
+    setAbrindo("");
+  }
+  return <>{docs.map((d) => <button key={d.id} type="button" disabled={Boolean(abrindo)} onClick={() => abrir(d)} className={`pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-bold ${/^Senten|^Ac/.test(d.doc_type) ? "border-pm-black bg-pm-black text-white" : "border-pm-line bg-white hover:border-pm-gold"}`}>{abrindo === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 shrink-0 text-pm-gold" />}{d.doc_type}{d.published_on ? ` ${formatBR(d.published_on)}` : ""}</button>)}</>;
+}
+
 /** A pessoa pesquisa no PJe (que barra robô), copia os resultados e cola aqui. */
-function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; data: AppData; open: boolean; onClose: () => void; onSaved: (n: number) => void }) {
+function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; data: AppData; open: boolean; onClose: () => void; onSaved: (n: number, decisoes: number) => void }) {
   const [texto, setTexto] = useState(""); const [porCpf, setPorCpf] = useState<boolean | null>(null); const [fora, setFora] = useState<Set<string>>(new Set()); const [erro, setErro] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setTexto(""); setPorCpf(null); setFora(new Set()); setErro(""); } }, [open]);
-  const lidos = useMemo(() => lerListaPje(texto), [texto]); const crim = lidos.filter(ehCriminal); const civeis = lidos.length - crim.length;
+  const pacote = useMemo(() => lerPacote(texto), [texto]); const lidos = useMemo(() => pacote?.lista || lerListaPje(texto), [texto, pacote]); const crim = lidos.filter(ehCriminal); const civeis = lidos.length - crim.length;
+  const cpfFicha = cpfDoAlvo({ name: author.name, document: author.document, notes: author.notes }); const cpfLista = (pacote?.cpf || "").replace(/\D/g, "");
+  const outroCpf = Boolean(cpfFicha && cpfLista && cpfFicha !== cpfLista);
+  useEffect(() => { if (cpfLista && !outroCpf) { setPorCpf(true); setFora(new Set()); } }, [cpfLista, outroCpf]);
+  const decisoes = (pacote?.docs || []).filter((d) => d.type !== "Movimentação");
   // Pelo CPF, todos são dele. Pelo nome, a pessoa marca um por um.
   const como = (cpf: boolean) => { setPorCpf(cpf); setFora(cpf ? new Set() : new Set(crim.map((p) => p.number))); };
   const marcados = crim.filter((p) => !fora.has(p.number));
@@ -171,20 +211,26 @@ function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; da
     const { data: n, error } = await supabase.rpc("courts_cases_save", { p_author: author.id, p_cases: marcados.map((p) => ({ number: p.number, class: p.class, subject: p.subject, parties: p.parties, move: p.move, moveOn: p.moveOn })), p_by_cpf: porCpf });
     setBusy(false);
     if (error) { setErro("Não foi possível guardar. Tente de novo."); return; }
+    const sim = new Set(marcados.map((p) => p.number)); const docs = (pacote?.docs || []).filter((d) => sim.has(d.number));
+    // Em partes: decisão é texto longo.
+    for (let i = 0; i < docs.length; i += 15) { setBusy(true); const { error: e2 } = await supabase.rpc("courts_docs_save", { p_author: author.id, p_docs: docs.slice(i, i + 15) }); setBusy(false); if (e2) { setErro("Os processos entraram, mas parte das decisões não. Toque em Guardar de novo."); return; } }
     await data.addAudit("Processos do PJe", `Guardou ${n} processo(s) do PJe no card: ${author.name}.`);
-    onSaved(Number(n) || 0); onClose();
+    onSaved(Number(n) || 0, decisoes.filter((d) => sim.has(d.number)).length); onClose();
   }
   return (
     <Modal open={open} onClose={onClose} title={author.name} eyebrow="Colar lista do PJe"
-      footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button variant="gold" disabled={busy || !marcados.length} onClick={salvar}>{busy && <Loader2 className="animate-spin" />}{marcados.length === 1 ? "Guardar 1 processo" : `Guardar ${marcados.length} processos`}</Button></>}>
+      footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button variant="gold" disabled={busy || !marcados.length || outroCpf} onClick={salvar}>{busy && <Loader2 className="animate-spin" />}{marcados.length === 1 ? "Guardar 1 processo" : `Guardar ${marcados.length} processos`}</Button></>}>
       <div className="space-y-4">
+        {!lidos.length && <Ajudante />}
         <label className="block text-sm"><span className="mb-1 block font-bold">Resultados do PJe</span>
-          <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setPorCpf(null); setErro(""); }} rows={lidos.length ? 3 : 7} placeholder="No PJe, selecione a lista de processos com o mouse, copie (Ctrl+C) e cole aqui (Ctrl+V)." className="w-full rounded-sm border border-pm-line bg-white p-3 text-sm outline-none focus:border-pm-gold" /></label>
+          <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setPorCpf(null); setErro(""); }} rows={lidos.length ? 3 : 7} placeholder="Cole aqui (Ctrl+V) o que o ajudante copiou, ou só a lista de processos selecionada com o mouse." className="w-full rounded-sm border border-pm-line bg-white p-3 text-sm outline-none focus:border-pm-gold" /></label>
         {texto.trim() && !lidos.length && <p className="text-sm font-bold text-status-late">Nenhum número de processo neste texto. Copie a lista de resultados do PJe.</p>}
-        {crim.length > 0 && <div role="group" aria-label="Como pesquisou"><p className="mb-1 text-sm font-bold">Como você pesquisou no PJe?</p>
+        {outroCpf && <p role="alert" className="text-sm font-bold text-status-late">Esta lista é do CPF {pacote!.cpf}, diferente do CPF desta ficha ({formataCpf(cpfFicha!)}). Abra a ficha certa ou corrija o cadastro.</p>}
+        {pacote && !outroCpf && <p className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3 text-sm font-bold">{crim.length} processos e {decisoes.length === 1 ? "1 decisão" : `${decisoes.length} decisões`}{cpfLista ? `, pesquisados pelo CPF ${cpfFicha ? "desta ficha" : pacote.cpf}` : ""}.{pacote.mais ? ` Outras ${pacote.mais} decisões ficaram de fora por serem muitas no mesmo processo.` : ""}</p>}
+        {crim.length > 0 && !cpfLista && <div role="group" aria-label="Como pesquisou"><p className="mb-1 text-sm font-bold">Como você pesquisou no PJe?</p>
           <div className="flex flex-wrap gap-1.5">{([[true, "Pelo CPF"], [false, "Pelo nome"]] as [boolean, string][]).map(([v, l]) => <button key={l} type="button" aria-pressed={porCpf === v} onClick={() => como(v)} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${porCpf === v ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white"}`}>{l}</button>)}</div>
           {porCpf === false && <p className="mt-2 flex gap-1.5 text-xs font-bold"><TriangleAlert className="h-4 w-4 shrink-0 text-pm-gold-dark" />Pode haver homônimo. Marque só os que você confirmou que são deste alvo.</p>}</div>}
-        {porCpf !== null && <ul className="divide-y divide-pm-line rounded-sm border border-pm-line bg-white">{crim.map((p) => <li key={p.number}><label className="flex cursor-pointer gap-3 p-2.5 text-sm">
+        {porCpf !== null && !outroCpf && <ul className="divide-y divide-pm-line rounded-sm border border-pm-line bg-white">{crim.map((p) => <li key={p.number}><label className="flex cursor-pointer gap-3 p-2.5 text-sm">
           <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#9B8A5C]" checked={!fora.has(p.number)} onChange={() => setFora((s) => { const n = new Set(s); if (!n.delete(p.number)) n.add(p.number); return n; })} />
           <span className="min-w-0"><b className="block [overflow-wrap:anywhere]">{p.subject || p.class}</b><span className="block text-xs text-pm-muted [overflow-wrap:anywhere]">{p.number}{p.subject && p.class ? `, ${p.class.toLocaleLowerCase("pt-BR")}` : ""}</span>{p.move && <span className="block text-xs">{p.move}{p.moveOn ? ` (${formatBR(p.moveOn)})` : ""}</span>}</span></label></li>)}</ul>}
         {civeis > 0 && <p className="text-xs text-pm-muted">{civeis === 1 ? "1 processo cível ficou de fora." : `${civeis} processos cíveis ficaram de fora.`}</p>}
@@ -195,7 +241,7 @@ function ColarPje({ author, data, open, onClose, onSaved }: { author: Author; da
 }
 
 /** Os processos na mesma disposição da consulta pública do TJMG, com o PDF e o resultado de cada um. */
-function TabelaPje({ casos, resultados, author, data, podeEditar, onMudou, onTirar, pdf }: { casos: Caso[]; resultados: Resultado[]; author: Author; data: AppData; podeEditar: boolean; onMudou: () => void; onTirar: (c: Caso) => void; pdf: (c: Caso) => React.ReactNode[] }) {
+function TabelaPje({ casos, resultados, author, data, podeEditar, onMudou, onTirar, pdf, docs: decis }: { docs: DocFicha[]; casos: Caso[]; resultados: Resultado[]; author: Author; data: AppData; podeEditar: boolean; onMudou: () => void; onTirar: (c: Caso) => void; pdf: (c: Caso) => React.ReactNode[] }) {
   const input = useRef<HTMLInputElement>(null); const alvo = useRef<Caso | null>(null);
   const [busy, setBusy] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; t: string }[]>([]);
   const [soAndamento, setSo] = useState(false);
@@ -239,8 +285,8 @@ function TabelaPje({ casos, resultados, author, data, podeEditar, onMudou, onTir
           </div>
           <div className="min-w-0">
             <p className="[overflow-wrap:anywhere]"><span className="font-bold text-pm-muted sm:hidden">Última movimentação: </span>{c.last_move || "Não informada"}{c.last_move_on ? ` (${formatBR(c.last_move_on)})` : ""}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">{docs}
-              {podeEditar && <button type="button" disabled={Boolean(busy)} onClick={() => escolher(c)} className="pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-dashed border-pm-line bg-white px-2.5 text-xs font-bold hover:border-pm-gold"><Upload className="h-4 w-4 text-pm-gold-dark" />{docs.length ? "Subir outra" : "Subir decisão"}</button>}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5"><DocsPje docs={decis.filter((d) => d.process_number === c.process_number)} author={author} data={data} />{docs}
+              {podeEditar && <button type="button" disabled={Boolean(busy)} onClick={() => escolher(c)} className="pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-dashed border-pm-line bg-white px-2.5 text-xs font-bold hover:border-pm-gold"><Upload className="h-4 w-4 text-pm-gold-dark" />{docs.length || decis.some((d) => d.process_number === c.process_number) ? "Subir outra" : "Subir decisão"}</button>}
               {podeEditar && <button type="button" aria-label="Tirar processo" title="Tirar da ficha" onClick={() => onTirar(c)} className="grid h-9 w-9 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}</div>
           </div>
         </li>); })}</ul>
@@ -273,9 +319,9 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
   const [rs, setRs] = useState<Resultado[] | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [registro, setRegistro] = useState<Registro | null>(null);
-  const [casos, setCasos] = useState<Caso[]>([]); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
-  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id)]).then(([r, c]) => { setRs(r); setCasos(c); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
-  useEffect(() => { setRs(null); setCasos([]); setAviso(""); load(); }, [load]);
+  const [casos, setCasos] = useState<Caso[]>([]); const [docs, setDocs] = useState<DocFicha[]>([]); const [colar, setColar] = useState(false); const [aviso, setAviso] = useState("");
+  const load = useCallback(() => Promise.all([lerResultados(author.id), lerCasos(author.id), lerDocs(author.id)]).then(([r, c, d]) => { setRs(r); setCasos(c); setDocs(d); setFalhou(false); }).catch(() => setFalhou(true)), [author.id]);
+  useEffect(() => { setRs(null); setCasos([]); setDocs([]); setAviso(""); load(); }, [load]);
   // Depois de colar, o robô leva cerca de 1 minuto: atualiza sozinho.
   useEffect(() => { if (!aviso) return undefined; const t = window.setInterval(load, 25000); const f = window.setTimeout(() => window.clearInterval(t), 240000); return () => { window.clearInterval(t); window.clearTimeout(f); }; }, [aviso, load]);
   const pdfs = data.authorReports.filter((r) => r.authorId === author.id && ehProcesso(r));
@@ -320,13 +366,14 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
                 <LinhasResultado r={r} />
                 <p className="mt-1 text-xs text-pm-muted [overflow-wrap:anywhere]">Processo {r.process_number}{r.court ? `, ${r.court}` : ""}{r.decided_on ? `, ${formatBR(r.decided_on)}` : ""}{r.final === "sim" ? ". Transitou em julgado" : ""}</p>
                 {meus.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meus.map((p) => <Pdf key={p.id} p={p} label={meus.length > 1 ? `PDF de ${formatBR(p.createdAt.slice(0, 10))}` : "PDF da decisão"} />)}</div>}
-                {!meus.length && r.auto && podeColar && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
+                {docs.some((d) => d.process_number === r.process_number) && <div className="mt-2 flex flex-wrap gap-1.5"><DocsPje docs={docs.filter((d) => d.process_number === r.process_number)} author={author} data={data} /></div>}
+                {!meus.length && !docs.some((d) => d.process_number === r.process_number) && r.auto && podeColar && <Button className="mt-2" size="sm" variant="outline" disabled={Boolean(gerando)} onClick={() => gerar(r.process_number)}>{gerando === r.process_number ? <Loader2 className="animate-spin" /> : <FileText />}Gerar PDF da decisão</Button>}
               </div>
               {canEdit && <button type="button" aria-label="Editar" title="Editar" onClick={() => setRegistro({ authorId: author.id, name: author.name, atual: r })} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-pm-line/40"><Edit3 className="h-4 w-4" /></button>}
               {canEdit && <button type="button" aria-label="Apagar" title="Apagar" onClick={() => apagar(r)} className="grid h-9 w-9 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </div>); })}
           {data.canView("osint") && lista.length > 0 && <Historico key={`h${author.id}`} author={author} />}
-          {casos.length > 0 && <TabelaPje casos={casos} resultados={rs} author={author} data={data} podeEditar={canEdit} onMudou={load} onTirar={tirar} pdf={(c) => pdfs.filter((p) => numeroDe(p) === c.process_number).map((p) => <Pdf key={p.id} p={p} label={/baixada/.test(p.description || "") ? (p.description || "").replace(/^Processo judicial:\s*/i, "").split(" baixada")[0] : "PDF do diário"} />)} />}
+          {casos.length > 0 && <TabelaPje casos={casos} resultados={rs} author={author} data={data} podeEditar={canEdit} onMudou={load} onTirar={tirar} docs={docs} pdf={(c) => pdfs.filter((p) => numeroDe(p) === c.process_number).map((p) => <Pdf key={p.id} p={p} label={/baixada/.test(p.description || "") ? (p.description || "").replace(/^Processo judicial:\s*/i, "").split(" baixada")[0] : "PDF do diário"} />)} />}
           <OndeConsultar key={`o${author.id}`} author={author} onColar={podeColar ? () => setColar(true) : undefined} />
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
@@ -338,7 +385,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
           {lista.some((r) => r.auto) && <p className="text-xs text-pm-muted">Lido das decisões publicadas no diário. Antes de usar em BO, confira no PDF.</p>}
         </div>}
       <ResultadoModal registro={registro} data={data} onClose={() => setRegistro(null)} onSaved={load} />
-      <ColarPje author={author} data={data} open={colar} onClose={() => setColar(false)} onSaved={(n) => { setAviso(`${n === 1 ? "1 processo guardado" : `${n} processos guardados`}. Agora baixe as decisões no PJe e envie em "Subir decisões": o site lê e preenche.`); load(); }} />
+      <ColarPje author={author} data={data} open={colar} onClose={() => setColar(false)} onSaved={(n, d) => { setAviso(d ? `${n} processos e ${d === 1 ? "1 decisão guardados" : `${d} decisões guardados`}. O resumo aparece aqui em até 1 minuto.` : `${n === 1 ? "1 processo guardado" : `${n} processos guardados`}. Para vir também as decisões, use o ajudante em "Colar lista do PJe".`); load(); }} />
     </div>
   );
 }
