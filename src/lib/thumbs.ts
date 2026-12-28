@@ -31,6 +31,8 @@ export function makeThumb(path: string, source: HTMLImageElement | Blob) {
   if (done.has(path) || isReadOnly()) return;
   done.add(path);
   queue = queue.then(async () => {
+    // Espera o navegador ficar à toa: não disputa com as fotos que ainda estão carregando nem trava a rolagem.
+    await new Promise((r) => ("requestIdleCallback" in window ? window.requestIdleCallback(r, { timeout: 4000 }) : setTimeout(r, 400)));
     let blob: Blob | null;
     if (source instanceof Blob) {
       const bmp = await createImageBitmap(source, { imageOrientation: "from-image" });

@@ -28,7 +28,7 @@ export const files = {
       async upload(path: string, body: Blob, options: { contentType?: string; upsert?: boolean } = {}) {
         const s = await call<{ path: string; token: string }>("upload", { bucket, path, upsert: !!options.upsert });
         if (s.error || !s.data) return { data: null, error: s.error };
-        const up = await supabase.storage.from(bucket).uploadToSignedUrl(s.data.path, s.data.token, body, { contentType: options.contentType, upsert: !!options.upsert });
+        const up = await supabase.storage.from(bucket).uploadToSignedUrl(s.data.path, s.data.token, body, { contentType: options.contentType, upsert: !!options.upsert, cacheControl: String(SIGN_SECONDS) });
         return { data: up.data, error: up.error ? { message: up.error.message } : null };
       },
       async remove(paths: string[]) {

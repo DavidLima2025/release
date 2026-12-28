@@ -323,15 +323,15 @@ export function useAppData(notify: Notify) {
       const stale = (path: string) => !signedAt.current[path] || now - signedAt.current[path] > 20 * 60 * 1000;
       // Originais e miniaturas em pedidos separados: problema numa miniatura não pode esconder a foto.
       const inHundreds = (list: string[]) => { const all = [...new Set(list)].filter(stale); return Array.from({ length: Math.ceil(all.length / 100) }, (_, i) => all.slice(i * 100, i * 100 + 100)); };
-      for (const chunk of [...inHundreds(stored), ...inHundreds(thumbs)]) {
+      // Todos ao mesmo tempo e aplicados juntos: a tela abre antes e a foto não troca de endereço no meio.
+      const fresh: Record<string, string> = {};
+      await Promise.all([...inHundreds(stored), ...inHundreds(thumbs)].map(async (chunk) => {
         const { data: signed } = await fileStore.from(INTEL_BUCKET).createSignedUrls(chunk, SIGN_SECONDS);
-        if (signed?.length) {
-          const next: Record<string, string> = {};
-          signed.forEach((item: any) => { if (item.signedUrl && item.path) { next[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
-          chunk.forEach((p) => { if (!next[p] && p.startsWith("miniaturas/")) noThumb.current.add(p); });
-          setSignedUrls((current) => ({ ...current, ...next }));
-        }
-      }
+        if (!signed?.length) return;
+        signed.forEach((item: any) => { if (item.signedUrl && item.path) { fresh[item.path] = item.signedUrl; signedAt.current[item.path] = now; } });
+        chunk.forEach((p) => { if (!fresh[p] && p.startsWith("miniaturas/")) noThumb.current.add(p); });
+      }));
+      if (Object.keys(fresh).length) setSignedUrls((current) => ({ ...current, ...fresh }));
     } catch (error) {
       console.error(error);
       notify("Falha de conexão com o Supabase.", "error");
