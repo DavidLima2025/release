@@ -147,9 +147,10 @@ function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => vo
   return (
     <div className="rounded-sm border border-pm-line bg-pm-cream/60 p-3">
       <p className="text-sm font-bold">Conferir nos sistemas oficiais</p>
-      <p className="text-xs text-pm-muted">O PJe lista todos os processos públicos. SIGPRI e BNMP dizem se está preso hoje: o diário mostra a ordem de soltura, não a saída da unidade.</p>
+      <p className="text-xs text-pm-muted">{cpf ? "No PJe, pesquise pelo CPF e depois pelo nome: há processo cadastrado sem CPF." : "Esta ficha não tem CPF válido: no PJe, só dá para pesquisar pelo nome."} SIGPRI e BNMP dizem se está preso hoje: o diário mostra a ordem de soltura, não a saída da unidade.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <Oficial href="https://pje-consulta-publica.tjmg.jus.br/" onClick={() => copiar(cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole no campo CPF: assim não vem homônimo." : "Nome copiado. Cole em Nome da Parte; pode vir homônimo.")}>Processos (PJe)</Oficial>
+        {cpf && <Oficial href="https://pje-consulta-publica.tjmg.jus.br/" onClick={() => copiar(formataCpf(cpf), "CPF do alvo copiado. Cole no campo CPF: o que vier é dele.")}>PJe pelo CPF</Oficial>}
+        <Oficial href="https://pje-consulta-publica.tjmg.jus.br/" onClick={() => copiar(author.name.trim(), "Nome copiado. Cole em Nome da Parte. Pode vir homônimo: confira cada processo.")}>PJe pelo nome</Oficial>
         {onColar && <Button size="sm" variant="gold" onClick={onColar}><ClipboardPaste />Colar lista do PJe</Button>}
         <Oficial href="http://www.portalsigpri.mg.gov.br/servicos/pesquisar-individuo/" onClick={() => copiar(rg || author.name, rg ? "RG do alvo copiado. O portal também pede o seu RG e CPF." : "Nome copiado. O portal pede também o nome da mãe e o nascimento.")}>Unidade prisional (SIGPRI)</Oficial>
         <Oficial href="https://portalbnmp.cnj.jus.br/" onClick={() => copiar(cpf ? formataCpf(cpf) : author.name, cpf ? "CPF do alvo copiado. Cole na busca." : "Nome do alvo copiado. Cole na busca.")}>Mandados (BNMP)</Oficial>
