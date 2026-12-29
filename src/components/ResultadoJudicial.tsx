@@ -163,22 +163,42 @@ function OndeConsultar({ author, onColar }: { author: Author; onColar?: () => vo
 /** Favorito do navegador que junta a lista e as decisões da tela do PJe. Instala uma vez. */
 function Ajudante() {
   const link = useRef<HTMLAnchorElement>(null); const [aberto, setAberto] = useState(false); const [msg, setMsg] = useState("");
+  const [cel, setCel] = useState(() => /android|iphone|ipad/i.test(navigator.userAgent) || window.innerWidth < 640);
+  const copiar = async (dica: string) => { try { await navigator.clipboard.writeText(codigo); setMsg(dica); } catch { setMsg("Não foi possível copiar."); } };
   const codigo = useMemo(() => `javascript:${encodeURIComponent(ajudante)}`, []);
-  useEffect(() => { link.current?.setAttribute("href", codigo); }, [codigo, aberto]); // o React não aceita endereço "javascript:"
+  useEffect(() => { link.current?.setAttribute("href", codigo); }, [codigo, aberto, cel]); // o React não aceita endereço "javascript:"
   return (
     <div className="rounded-sm border border-pm-gold bg-pm-gold-light/40 p-3 text-sm">
       <p className="font-bold">Traga também as sentenças e decisões</p>
-      <p className="mt-1">Com o ajudante no navegador, um clique na tela do PJe junta tudo: processos, sentenças e decisões. No computador.</p>
-      <button type="button" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="pm-tap mt-2 font-bold underline underline-offset-2">{aberto ? "Fechar" : "Instalar o ajudante (uma vez só)"}</button>
+      <p className="mt-1">Com o ajudante no navegador, um clique na tela do PJe junta tudo: processos, sentenças e decisões.</p>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="pm-tap mt-2 font-bold underline underline-offset-2">{aberto ? "Fechar" : "Como instalar e usar"}</button>
       {aberto && <div className="mt-3 space-y-3">
+        <div role="group" aria-label="Onde você está" className="flex gap-1.5">{([[true, "No celular"], [false, "No computador"]] as [boolean, string][]).map(([v, l]) => <button key={l} type="button" aria-pressed={cel === v} onClick={() => { setCel(v); setMsg(""); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${cel === v ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white"}`}>{l}</button>)}</div>
+        {cel ? <>
+          <p className="font-bold">Instalar, uma vez só (Chrome)</p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li><button type="button" onClick={() => copiar("Código copiado.")} className="pm-tap inline-flex min-h-10 items-center rounded-sm bg-pm-black px-3 font-bold text-white">Copiar o código</button></li>
+            <li>Abra o Chrome em qualquer página, toque nos <b>três pontinhos</b> e na <b>estrela</b>.</li>
+            <li>Volte aos três pontinhos, toque em <b>Favoritos</b>, ache o que acabou de salvar e toque em <b>Editar</b>.</li>
+            <li>No nome, escreva <b>Trazer do PJe</b>. No URL, apague tudo e cole o código. Volte para salvar.</li>
+          </ol>
+          <p className="font-bold">Usar</p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>Abra o PJe <b>no Chrome</b>. Se ele abrir dentro do site, toque nos três pontinhos e em <b>Abrir no Chrome</b> antes de pesquisar.</li>
+            <li>Pesquise o alvo e espere a lista aparecer.</li>
+            <li>Na mesma aba, toque na <b>barra de endereço</b>, escreva <b>Trazer</b> e toque na sugestão <b>Trazer do PJe</b>. Pelo menu de favoritos não funciona.</li>
+            <li>Espere terminar, toque em <b>Copiar tudo</b>, volte aqui e cole.</li>
+          </ol>
+        </> : <>
         <ol className="list-decimal space-y-2 pl-5">
           <li>Mostre a barra de favoritos do Chrome: <b>Ctrl+Shift+B</b>.</li>
           <li>Arraste este botão para a barra: <a ref={link} draggable onClick={(e) => { e.preventDefault(); setMsg("Não clique aqui: arraste o botão para a barra de favoritos."); }} className="ml-1 inline-flex cursor-grab items-center rounded-sm bg-pm-black px-3 py-2 font-bold text-white">Trazer do PJe</a></li>
           <li>No PJe, pesquise pelo CPF do alvo. Com a lista na tela, clique em <b>Trazer do PJe</b> nos favoritos.</li>
           <li>Espere terminar, toque em <b>Copiar tudo</b>, volte aqui e cole.</li>
         </ol>
+        <p className="text-xs">Não conseguiu arrastar? <button type="button" className="font-bold underline" onClick={() => copiar("Código copiado. Crie um favorito novo e cole no campo do endereço (URL).")}>Copie o código</button> e crie um favorito com ele no lugar do endereço.</p>
+        </>}
         {msg && <p role="status" className="font-bold">{msg}</p>}
-        <p className="text-xs">Não conseguiu arrastar? <button type="button" className="font-bold underline" onClick={async () => { try { await navigator.clipboard.writeText(codigo); setMsg("Código copiado. Crie um favorito novo e cole no campo do endereço (URL)."); } catch { setMsg("Não foi possível copiar."); } }}>Copie o código</button> e crie um favorito com ele no lugar do endereço.</p>
       </div>}
     </div>
   );

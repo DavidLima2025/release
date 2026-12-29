@@ -70,7 +70,7 @@
     velhos.forEach(([o, f]) => { if (o !== Date.prototype && f) o.toJSON = f; });
     window.__siPacote = pacote;
     const n = casos.reduce((s, c) => s + c.docs.length, 0);
-    const copia = async () => { try { await navigator.clipboard.writeText(pacote); } catch (e) { const t = document.createElement("textarea"); t.value = pacote; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } mostra("Copiado. Volte à ficha do alvo, toque em Colar lista do PJe e cole com Ctrl+V.", [["Fechar", fecha]]); };
+    const copia = async () => { try { await navigator.clipboard.writeText(pacote); } catch (e) { const t = document.createElement("textarea"); t.value = pacote; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } mostra("Copiado. Volte à ficha do alvo, toque em Colar lista do PJe e cole.", [["Fechar", fecha]]); };
     mostra(casos.length + " processos e " + n + (n === 1 ? " decisão prontos." : " decisões prontos."), [["Copiar tudo", copia], ["Fechar", fecha]]);
   } catch (e) {
     mostra(verificou ? "O PJe parou de responder ou pediu nova verificação. Pesquise de novo e tente daqui a pouco." : "Não consegui ler esta página do PJe. Mande um print para o suporte.", [["Fechar", fecha]]);
