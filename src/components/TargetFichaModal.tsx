@@ -262,7 +262,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {photos.map((p, i) => (
                 <div key={p.id} className={`group relative aspect-[3/4] overflow-hidden rounded-sm bg-pm-sand ${i === 0 ? "ring-2 ring-pm-gold" : ""}`}>
-                  <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" title="Abrir a foto"><Foto key={p.id} photo={p} data={data} alt={p.fileName} className="group-hover:scale-105" /></a>
+                  <a href={data.getIntelFileUrl(p.filePath)} data-visor={p.fileName} target="_blank" rel="noreferrer" title="Abrir a foto"><Foto key={p.id} photo={p} data={data} alt={p.fileName} className="group-hover:scale-105" /></a>
                   {i === 0 && photos.length > 1 && <span className="absolute left-1 top-1 rounded-sm bg-pm-gold px-1.5 py-0.5 text-[10px] font-black uppercase text-pm-black">Capa</span>}
                   <div className="absolute inset-x-0 bottom-0 flex gap-1 bg-pm-black/75 p-1 opacity-100 sm:opacity-0 sm:transition sm:group-hover:opacity-100">
                     {i !== 0 && <button type="button" onClick={() => data.setCoverPhoto(p)} className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm bg-pm-gold px-1 py-1 text-[9px] font-black uppercase text-pm-black hover:bg-pm-gold-light" title="Usar esta foto como capa do alvo"><Star className="h-3 w-3" />Tornar capa</button>}
@@ -286,7 +286,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
                 const read = Boolean(r.reds || /REDS/i.test(r.description));
                 return (
                   <div key={r.id} className="flex items-center gap-1 rounded-sm border border-pm-line bg-white pr-1 text-sm hover:border-pm-gold">
-                    <a href={data.getIntelFileUrl(r.filePath)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
+                    <a href={data.getIntelFileUrl(r.filePath)} data-visor={r.fileName} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
                       <FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" />
                       <span className="min-w-0"><span className="block truncate">{r.fileName}</span>{r.description ? <span className="block truncate text-xs text-pm-muted">{r.description}</span> : pdf ? <span className="block text-xs text-[#8a6200]">BO ainda não lido</span> : null}</span>
                       <span className="ml-auto shrink-0 text-xs text-pm-muted">{formatBytes(r.fileSize)}</span>
@@ -319,7 +319,7 @@ export function TargetFichaModal({ author, data, api, onClose, onEdit, onMove, o
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {list.map((p) => (
                     <figure key={p.id} className="group relative">
-                      <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded-sm bg-pm-sand"><Foto key={p.id} photo={p} data={data} alt={p.description || p.fileName} className="group-hover:scale-105" /></a>
+                      <a href={data.getIntelFileUrl(p.filePath)} data-visor={p.fileName} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded-sm bg-pm-sand"><Foto key={p.id} photo={p} data={data} alt={p.description || p.fileName} className="group-hover:scale-105" /></a>
                       <button type="button" onClick={() => { if (window.confirm("Excluir esta foto?")) data.deleteAuthorPhoto(p); }} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-sm bg-pm-black/70 text-white opacity-100 hover:bg-status-late sm:opacity-0 sm:group-hover:opacity-100" aria-label="Excluir foto"><Trash2 className="h-3 w-3" /></button>
                       <figcaption className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-pm-muted">{p.description || formatDateTimeBR(p.createdAt)}</figcaption>
                     </figure>

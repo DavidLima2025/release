@@ -4,7 +4,7 @@ import type { PdfTextItem } from "./boletim";
 // Usa o build "legacy", que funciona também em navegadores mais antigos das estações de trabalho.
 let pdfjsPromise: Promise<any> | null = null;
 
-async function loadPdfjs() {
+export async function loadPdfjs() {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
       const [pdfjs, worker] = await Promise.all([

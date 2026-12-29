@@ -1,3 +1,4 @@
+import { abrirNoVisor } from "../lib/visor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { makeThumb, thumbPath, wantsThumb } from "../lib/thumbs";
 import { watchData } from "../lib/dataVersion";
@@ -659,15 +660,12 @@ export function useAppData(notify: Notify) {
   // ---------- Anexos ----------
   /** Abre o anexo com link temporário (o espaço de arquivos das demandas é privado). */
   async function openAttachment(file: Attachment) {
-    const popup = window.open("", "_blank");
     const { data, error } = await fileStore.from(DEMAND_BUCKET).createSignedUrl(file.filePath, 300);
     if (error || !data?.signedUrl) {
-      popup?.close();
       notify("Não foi possível abrir o anexo.", "error");
       return;
     }
-    if (popup) popup.location.href = data.signedUrl;
-    else window.location.href = data.signedUrl;
+    abrirNoVisor(file.fileName, data.signedUrl);
     addAudit("Anexo aberto", `Abriu o anexo ${file.fileName}.`);
   }
 
