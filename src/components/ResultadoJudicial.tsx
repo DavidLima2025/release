@@ -175,11 +175,12 @@ function Ajudante() {
       {aberto && <div className="mt-3 space-y-3">
         <div role="group" aria-label="Onde você está" className="flex gap-1.5">{([[true, "No celular"], [false, "No computador"]] as [boolean, string][]).map(([v, l]) => <button key={l} type="button" aria-pressed={cel === v} onClick={() => { setCel(v); setMsg(""); }} className={`pm-tap min-h-10 rounded-sm border px-3 text-sm font-bold ${cel === v ? "border-pm-gold bg-pm-gold text-pm-black" : "border-pm-line bg-white"}`}>{l}</button>)}</div>
         {cel ? <>
-          <p className="font-bold">Instalar, uma vez só (Chrome)</p>
+          <p><b>Já usa no computador?</b> Entre com a mesma conta do Google no Chrome dos dois e deixe a sincronização de favoritos ligada. O Trazer do PJe chega sozinho no celular: pule para Usar.</p>
+          <p className="font-bold">Instalar pelo celular, uma vez só (Chrome)</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li><button type="button" onClick={() => copiar("Código copiado.")} className="pm-tap inline-flex min-h-10 items-center rounded-sm bg-pm-black px-3 font-bold text-white">Copiar o código</button></li>
-            <li>Abra o Chrome em qualquer página, toque nos <b>três pontinhos</b> e na <b>estrela</b>.</li>
-            <li>Volte aos três pontinhos, toque em <b>Favoritos</b>, ache o que acabou de salvar e toque em <b>Editar</b>.</li>
+            <li>No Chrome, abra qualquer página, toque nos <b>três pontinhos</b> do alto e na <b>estrela</b>.</li>
+            <li>Toque de novo nos três pontinhos do alto e em <b>Favoritos</b>. Ache o que você salvou (pode estar em Favoritos do celular), toque nos três pontinhos <b>ao lado dele</b> e em <b>Editar</b>.</li>
             <li>No nome, escreva <b>Trazer do PJe</b>. No URL, apague tudo e cole o código. Volte para salvar.</li>
           </ol>
           <p className="font-bold">Usar</p>
