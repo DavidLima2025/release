@@ -1,3 +1,4 @@
+import { abrirNoVisor } from "../lib/visor";
 import { watchData } from "../lib/dataVersion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INVESTIGATION_BUCKET, supabase } from "../supabase";
@@ -238,10 +239,9 @@ export function useInvestigations(data: AppData, notify: Notify) {
   }
 
   async function openItemFile(item: InvestigationItem) {
-    const popup = window.open("", "_blank");
     const { data: signed, error } = await fileStore.from(INVESTIGATION_BUCKET).createSignedUrl(item.filePath, 300);
-    if (error || !signed?.signedUrl) { popup?.close(); notify("Não foi possível abrir o arquivo.", "error"); return; }
-    if (popup) popup.location.href = signed.signedUrl; else window.location.href = signed.signedUrl;
+    if (error || !signed?.signedUrl) { notify("Não foi possível abrir o arquivo.", "error"); return; }
+    abrirNoVisor(item.fileName || "Arquivo", signed.signedUrl);
     audit("Arquivo de levantamento de inteligência aberto", `Abriu ${item.fileName}.`);
   }
 

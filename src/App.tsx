@@ -20,6 +20,7 @@ import { useNotifications, type Notice } from "./hooks/useNotifications";
 import { AudienciaBanner } from "./components/AudienciaPanel";
 import { ChangePasswordModal, ForcePasswordChange } from "./components/PasswordForm";
 import { ForceTwoFactor, SecurityModal } from "./components/SecurityViews";
+import { VisorHost } from "./components/Visor";
 import { Layout, View } from "./views/Layout";
 import { LoginView } from "./views/LoginView";
 import { SetupView } from "./views/SetupView";
@@ -237,6 +238,7 @@ function AuthenticatedApp() {
       <ChangePasswordModal login={data.currentUser.login} open={passwordOpen} onClose={() => setPasswordOpen(false)} onSubmit={data.changeOwnPassword} />
       <SecurityModal open={securityOpen} onClose={() => setSecurityOpen(false)} security={data.security} mySessions={data.mySessions} endOtherSessions={data.endOtherSessions} begin={data.totpBegin} confirm={data.totpConfirm} />
       {tvOpen && canDemands && <Suspense fallback={null}><TVPanel data={data} onClose={closeTv} /></Suspense>}
+      <VisorHost />
       <ToastStack toasts={toasts} />
     </RolesProvider>
   );

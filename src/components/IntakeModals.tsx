@@ -182,12 +182,12 @@ function SubmissionReview({ sub, data, intake, onApproved }: { sub: IntakeSubmis
       {sub.files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {sub.files.map((f) => f.kind === "photo"
-            ? <a key={f.path} href={intake.urls[f.path]} target="_blank" rel="noreferrer" className="block w-24">
+            ? <a key={f.path} href={intake.urls[f.path]} data-visor={f.name || "Foto"} target="_blank" rel="noreferrer" className="block w-24">
                 <span className="block h-32 w-24 overflow-hidden rounded-sm border border-pm-line bg-pm-sand">{intake.urls[f.path] && <img src={intake.urls[f.path]} alt="" className="h-full w-full object-cover" />}</span>
                 {f.category && <span className="mt-0.5 block text-[10px] font-bold uppercase leading-tight text-pm-muted">{photoTypeLabel(f.category)}</span>}
                 {f.warnings && f.warnings.length > 0 && <span className="block text-[10px] leading-tight text-[#8a6200]">{f.warnings.join(" · ")}</span>}
               </a>
-            : <a key={f.path} href={intake.urls[f.path]} target="_blank" rel="noreferrer" className="flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-sm border border-pm-line bg-pm-cream p-2 text-center text-[10px] font-bold"><FileText className="h-6 w-6 text-pm-gold-dark" />{f.name}</a>)}
+            : <a key={f.path} href={intake.urls[f.path]} data-visor={f.name || "Foto"} target="_blank" rel="noreferrer" className="flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-sm border border-pm-line bg-pm-cream p-2 text-center text-[10px] font-bold"><FileText className="h-6 w-6 text-pm-gold-dark" />{f.name}</a>)}
         </div>
       )}
 

@@ -7,6 +7,7 @@ import { CNJ } from "../lib/atos";
 import { DEFINITIVO, DESFECHOS, ehProcesso, lerResultados, numeroDe, titulo, PRISAO_NOME, prisoesEm, soAviso, type EventoPrisao, type Definitivo, type Desfecho, type Resultado } from "../lib/resultados";
 import type { Author } from "../lib/domain";
 import { lerDocs, pdfDoDocumento, type DocFicha, gerarPdfDoProcesso, guardarNovosDoAlvo } from "../lib/guardarProcesso";
+import { abrirNoVisor } from "../lib/visor";
 import { DIAS_PJE, ehCriminal, encerrado, lerCasos, lerOrigem, lerListaPje, lerPacote, type Caso, type Origem } from "../lib/pje";
 import { cpfDoAlvo, formataCpf } from "../../supabase/functions/processos/regras";
 import ajudante from "../lib/ajudantePje.js?raw";
@@ -208,10 +209,8 @@ function Ajudante() {
 function DocsPje({ docs, author, data }: { docs: DocFicha[]; author: Author; data: AppData }) {
   const [abrindo, setAbrindo] = useState("");
   async function abrir(d: DocFicha) {
-    const aba = window.open("", "_blank"); setAbrindo(d.id); // abre já no toque: depois o navegador bloqueia
-    try { const url = URL.createObjectURL(await pdfDoDocumento(data, author.name, d.id)); if (aba) aba.location.href = url; else window.location.assign(url); window.setTimeout(() => URL.revokeObjectURL(url), 600000); }
-    catch (e) { console.error(e); aba?.close(); window.alert("Não foi possível abrir este documento. Tente de novo."); }
-    setAbrindo("");
+    setAbrindo(d.id); const pdf = pdfDoDocumento(data, author.name, d.id); abrirNoVisor(`${d.doc_type || "Documento"} ${d.published_on ? formatBR(d.published_on).replace(/\//g, "-") : ""}`.trim(), pdf);
+    await pdf.catch(() => undefined); setAbrindo("");
   }
   const [todas, setTodas] = useState(false); const vis = todas ? docs : docs.slice(0, 6);
   return <div className="mt-2 border-t border-pm-line pt-1">
@@ -330,7 +329,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
     if (error) { window.alert("Não foi possível apagar. Tente de novo."); return; }
     await data.addAudit("Resultado judicial", `Apagou o resultado do processo ${r.process_number} no card: ${author.name}.`); load();
   }
-  const Pdf = ({ p, label }: { p: (typeof pdfs)[number]; label: string }) => <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-pm-line bg-white px-2.5 text-xs font-bold hover:border-pm-gold"><FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" />{label}</a>;
+  const Pdf = ({ p, label }: { p: (typeof pdfs)[number]; label: string }) => <a href={data.getIntelFileUrl(p.filePath)} data-visor={p.fileName} target="_blank" rel="noreferrer" className="pm-tap inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-pm-line bg-white px-2.5 text-xs font-bold hover:border-pm-gold"><FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" />{label}</a>;
   return (
     <div className="rounded-sm border border-pm-line bg-white p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -365,7 +364,7 @@ export function SituacaoJudicial({ author, data }: { author: Author; data: AppDa
           {outros.length > 0 && <details className="group rounded-sm border border-pm-line px-3 py-2">
             <summary className="cursor-pointer list-none text-sm font-bold"><span className="mr-1 inline-block transition group-open:rotate-90">▸</span>{outros.length === 1 ? "1 processo criminal sem decisão publicada" : `${outros.length} processos criminais sem decisão publicada`}</summary>
             <ul className="mt-2 divide-y divide-pm-line">{outros.map((p) => <li key={p.id} className="flex items-center gap-2 py-1.5">
-              <a href={data.getIntelFileUrl(p.filePath)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 text-sm hover:underline"><FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" /><span className="min-w-0"><span className="block truncate">{numeroDe(p) || p.fileName}</span><span className="block truncate text-xs text-pm-muted">{(p.description || "").replace(/^Processo judicial:\s*/i, "")}</span></span></a>
+              <a href={data.getIntelFileUrl(p.filePath)} data-visor={p.fileName} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 text-sm hover:underline"><FileText className="h-4 w-4 shrink-0 text-pm-gold-dark" /><span className="min-w-0"><span className="block truncate">{numeroDe(p) || p.fileName}</span><span className="block truncate text-xs text-pm-muted">{(p.description || "").replace(/^Processo judicial:\s*/i, "")}</span></span></a>
               {canEdit && <button type="button" aria-label="Excluir PDF" title="Excluir" onClick={() => { if (window.confirm(`Excluir ${p.fileName} do card?`)) data.deleteAuthorReport(p); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-pm-muted hover:bg-red-50 hover:text-status-late"><Trash2 className="h-4 w-4" /></button>}
             </li>)}</ul>
           </details>}
